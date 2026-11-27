@@ -102,7 +102,7 @@ A assinatura pertence à **empresa** (o tenant). Quem assina é o usuário com p
 | Microsserviço de login (auth-service, rede interna) | Login, cadastro da empresa, convite de encarregado e de cliente |
 | RBAC no banco e nas APIs | Papéis `admin` (plataforma), `dono`, `encarregado`, `cliente`; os papéis temáticos antigos saem |
 | Multi-tenancy (novo) | Toda consulta filtra por `empresa_id`, vindo do token, nunca da requisição |
-| Esqueci minha senha + e-mail (Mailtrap/Brevo) | Mantido, mais convites, aviso de diário novo e resumo semanal ao cliente |
+| Esqueci minha senha + e-mail (Brevo; Mailpit no dev) | Mantido, mais convites, aviso de diário novo e resumo semanal ao cliente |
 | Rate limiting por rota | Mantido; mais rígido no upload de fotos e no link público do cliente |
 | Logs e auditoria (Redis Streams) | Eventos de negócio: "obra criada", "diário registrado", "diário editado", "foto enviada", "cliente visualizou", "assinatura alterada"; é o próprio valor de prova do produto |
 | Upload e perfil (Garage) | Fotos do diário, logo da empresa, foto de perfil |
@@ -150,7 +150,7 @@ flowchart LR
     stripe["Stripe (modo de teste)"]
     cf["Cloudflare Tunnel<br/>subdomínio público"]
     db[("MariaDB compartilhado<br/>fora da stack")]
-    mail["SMTP (Mailtrap)"]
+    mail["SMTP (relay do Brevo)"]
 
     subgraph stack["Stack no Portainer: rede interna"]
         api["api<br/>Angular + FastAPI<br/>Gestão de Obras, Assinaturas, Admin"]

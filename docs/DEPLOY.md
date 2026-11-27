@@ -170,12 +170,12 @@ passo 5). Diferença em relação à stack de hoje:
 | `IMAGE_TAG` | o `sha-<commit>` do passo 2 |
 
 **Mudar**
-- `MAILTRAP_FROM_EMAIL` e `MAILTRAP_FROM_NAME`: remetente do Nivelo (no Mailtrap de produção, o
-  e-mail precisa ser do domínio verificado).
+- `EMAIL_FROM` e `EMAIL_FROM_NAME`: remetente do Nivelo (o e-mail precisa ser do domínio
+  autenticado no provedor SMTP; ver `docs/adr/014-email-mailpit-brevo.md`).
 
 **Conferir que continuam iguais:** `PORT` (é para ela que o túnel aponta, passo 1),
 `CATALOGO_URL` e `FRONTEND_URL` (a URL `https://` pública), `STORAGE_BUCKET`,
-`MAILTRAP_HOST/PORT/USERNAME`, `EMAIL_LOG_LINK_WITHOUT_SMTP=false`.
+`SMTP_HOST/PORT/USERNAME/PASSWORD`, `SMTP_STARTTLS=true`, `EMAIL_LOG_LINK_WITHOUT_SMTP=false`.
 
 **Confirme:** `grep -E '^(SEED|APP_ENV)=' ` no texto editado mostra `SEED=false` (ou nada) e
 `APP_ENV=production`; as duas variáveis do catálogo antigo e `ACCESS_TOKEN_EXPIRE_MINUTES` sumiram.

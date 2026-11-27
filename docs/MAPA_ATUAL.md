@@ -49,7 +49,7 @@
 | `FRONTEND_URL` | ✅ | | | | Retorno do checkout |
 | `LIMITE_FAVORITOS_FREE` | ✅ | | | | Limite do Free do HANK+ (5 favoritos) |
 | `AUTH_INTERNAL_TOKEN` | ✅ | ✅ | | | Token catálogo → `/internal/premium` |
-| `MAILTRAP_*` (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `FROM_EMAIL`, `FROM_NAME`) | | ✅ | | | Remetente padrão era o do projeto anterior (trocado na Fase 1) |
+| `SMTP_*` (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `STARTTLS`), `EMAIL_FROM`, `EMAIL_FROM_NAME` | | ✅ | | | Remetente padrão era o do projeto anterior (trocado na Fase 1); variáveis renomeadas na Fase 13 (ADR 014) |
 | `CATALOGO_URL` | | ✅ | | grafana | Link do e-mail de reset e `GF_SERVER_ROOT_URL` |
 | `RESET_TOKEN_EXPIRE_MINUTES`, `RESET_REQUEST_LIMIT`, `RESET_REQUEST_WINDOW_MINUTES`, `EMAIL_LOG_LINK_WITHOUT_SMTP` | | ✅ | | | Reset de senha |
 | `REDIS_URL` | | | ✅ | | Fixa no compose |
@@ -189,7 +189,7 @@ db/NNN_*.sql   # novo, na raiz, montado na imagem da API
 
 1. `ACCESS_TOKEN_EXPIRE_MINUTES=1440` e não há refresh token. Baixar para 15 min sem refresh derruba o usuário a cada 15 min; a Fase 3 precisa de refresh token ou de um valor intermediário (ADR 005).
 2. O `reset_tokens.token` é guardado em claro. O convite (Fase 3) deve guardar só o hash; vale corrigir o reset junto.
-3. O remetente padrão do Mailtrap era o do projeto anterior. É variável da stack (`MAILTRAP_FROM_EMAIL`, `MAILTRAP_FROM_NAME`): precisa ser trocado no Portainer também.
+3. O remetente padrão do SMTP era o do projeto anterior. É variável da stack (hoje `EMAIL_FROM` e `EMAIL_FROM_NAME`): precisa ser trocado no Portainer também.
 4. A chave da API externa era obrigatória no `Settings`: removê-la da stack antes de publicar o código novo fazia a API não subir. Resolvido na Fase 1 (o código não lê mais a variável).
 5. O Free do HANK+ limita favoritos (`LIMITE_FAVORITOS_FREE`). O limite do Nivelo (obras ativas) só entra na Fase 8; entre a Fase 1 e a 8 não há limite.
 6. **O cadastro aceita o papel vindo do corpo** (`payload.role`, só `admin` é recusado): qualquer pessoa se cadastrava com o papel de mais privilégio. **Corrigido na Fase 1:** o cadastro público cria sempre `dono` e ignora qualquer papel enviado.
