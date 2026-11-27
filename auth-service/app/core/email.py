@@ -1,8 +1,17 @@
+"""Envio de e-mail do auth-service.
+
+Uma porta (`EnvioDeEmail`) com um único adaptador SMTP (`EnvioPorSmtp`), configurado só por
+variáveis: Mailpit no dev e no CI, relay do Brevo em produção (docs/adr/014). As funções
+`send_*` montam a mensagem e não sabem qual servidor está do outro lado.
+"""
+
 import html
 import logging
 import smtplib
+from dataclasses import dataclass
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from typing import Protocol
 
 from app.core.config import settings
 
@@ -10,30 +19,111 @@ logger = logging.getLogger("auth-service.email")
 
 
 class EmailNotConfiguredError(RuntimeError):
-    """Credenciais SMTP ausentes: o e-mail não pode ser enviado."""
+    """SMTP não configurado (`SMTP_HOST` vazio): o e-mail não pode ser enviado."""
+
+
+@dataclass(frozen=True)
+class Mensagem:
+    para: str
+    assunto: str
+    texto: str
+    html: str
+
+
+class EnvioDeEmail(Protocol):
+    def enviar(self, mensagem: Mensagem) -> None: ...
+
+
+def _limpo(valor: object) -> str:
+    """Tira espaços e aspas que às vezes sobram ao colar o valor numa variável da stack."""
+    return str(valor or "").strip(" \"'")
+
+
+class EnvioPorSmtp:
+    """Adaptador SMTP. STARTTLS e login são opcionais: o Mailpit não usa nenhum dos dois."""
+
+    def __init__(
+        self,
+        host: str,
+        porta: int,
+        usuario: str,
+        senha: str,
+        starttls: bool,
+        remetente: str,
+        nome_do_remetente: str,
+        timeout: float = 10,
+    ) -> None:
+        self.host = host
+        self.porta = porta
+        self.usuario = usuario
+        self.senha = senha
+        self.starttls = starttls
+        self.remetente = remetente
+        self.nome_do_remetente = nome_do_remetente
+        self.timeout = timeout
+
+    def enviar(self, mensagem: Mensagem) -> None:
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = mensagem.assunto
+        msg["From"] = f"{self.nome_do_remetente} <{self.remetente}>"
+        msg["To"] = mensagem.para
+        msg.attach(MIMEText(mensagem.texto, "plain", "utf-8"))
+        msg.attach(MIMEText(mensagem.html, "html", "utf-8"))
+        with smtplib.SMTP(self.host, self.porta, timeout=self.timeout) as server:
+            if self.starttls:
+                server.starttls()
+            if self.usuario:
+                server.login(self.usuario, self.senha)
+            server.sendmail(self.remetente, [mensagem.para], msg.as_string())
+
+
+def envio_de_email() -> EnvioDeEmail | None:
+    """O adaptador configurado pelas variáveis, ou None se `SMTP_HOST` estiver vazio."""
+    host = _limpo(settings.SMTP_HOST)
+    if not host:
+        return None
+    try:
+        porta = int(_limpo(settings.SMTP_PORT))
+    except ValueError:
+        porta = 587
+    return EnvioPorSmtp(
+        host=host,
+        porta=porta,
+        usuario=_limpo(settings.SMTP_USERNAME),
+        senha=_limpo(settings.SMTP_PASSWORD),
+        starttls=settings.SMTP_STARTTLS,
+        remetente=_limpo(settings.EMAIL_FROM) or "nao-responda@nivelo.app",
+        nome_do_remetente=_limpo(settings.EMAIL_FROM_NAME) or "Nivelo",
+    )
+
+
+def _enviar_email(to_email: str, subject: str, texto: str, html_content: str, link_para_log: str) -> bool:
+    """Envia pela porta. Sem SMTP: no modo dev registra o link; senão, erro explícito."""
+    envio = envio_de_email()
+    if envio is None:
+        if settings.EMAIL_LOG_LINK_WITHOUT_SMTP:
+            logger.warning("SMTP não configurado; link (modo dev): %s", link_para_log)
+            return True
+        raise EmailNotConfiguredError("SMTP_HOST não configurado; e-mail não enviado")
+    try:
+        envio.enviar(Mensagem(para=to_email, assunto=subject, texto=texto, html=html_content))
+    except Exception:
+        logger.exception("Falha ao enviar e-mail '%s' via %s", subject, settings.SMTP_HOST)
+        raise
+    logger.info("E-mail '%s' enviado via %s", subject, settings.SMTP_HOST)
+    return True
 
 
 def send_password_reset_email(to_email: str, token: str, user_name: str = "Usuário") -> bool:
     """
-    Envia e-mail real com link de redefinição de senha via SMTP (Mailtrap).
-    O link aponta sempre para a rota pública da API (porta pública),
-    garantindo que o auth-service permaneça isolado na rede interna Docker.
+    E-mail com o link de redefinição de senha.
+    O link aponta sempre para a URL pública da aplicação, garantindo que o
+    auth-service permaneça isolado na rede interna Docker.
     """
     catalogo_url = (settings.CATALOGO_URL or "http://localhost:8000").strip(" \"'").rstrip("/")
     reset_url = f"{catalogo_url}/reset-password?token={token}"
     safe_name = html.escape(user_name)
     subject = "Redefinição de senha — Nivelo"
-
-    smtp_host = (settings.MAILTRAP_HOST or "sandbox.smtp.mailtrap.io").strip(" \"'")
-    try:
-        smtp_port = int(str(settings.MAILTRAP_PORT).strip(" \"'"))
-    except Exception:
-        smtp_port = 2525
-
-    smtp_user = (settings.MAILTRAP_USERNAME or "").strip(" \"'")
-    smtp_pass = (settings.MAILTRAP_PASSWORD or "").strip(" \"'")
-    from_email = (settings.MAILTRAP_FROM_EMAIL or "nao-responda@nivelo.app").strip(" \"'")
-    from_name = (settings.MAILTRAP_FROM_NAME or "Nivelo").strip(" \"'")
 
     html_content = f"""
     <!DOCTYPE html>
@@ -139,69 +229,7 @@ def send_password_reset_email(to_email: str, token: str, user_name: str = "Usuá
         f"Se você não solicitou esta alteração, ignore este e-mail.\n"
     )
 
-    if not smtp_user or not smtp_pass:
-        if settings.EMAIL_LOG_LINK_WITHOUT_SMTP:
-            logger.warning("SMTP não configurado; link de redefinição (modo dev): %s", reset_url)
-            return True
-        raise EmailNotConfiguredError(
-            "MAILTRAP_USERNAME/MAILTRAP_PASSWORD não configurados; e-mail de redefinição não enviado"
-        )
-
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"] = f"{from_name} <{from_email}>"
-        msg["To"] = to_email
-
-        msg.attach(MIMEText(text_content, "plain", "utf-8"))
-        msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(from_email, [to_email], msg.as_string())
-
-        logger.info("E-mail de redefinição enviado via %s para o usuário %s", smtp_host, to_email)
-        return True
-    except Exception:
-        logger.exception("Falha ao enviar e-mail de redefinição via %s:%s", smtp_host, smtp_port)
-        raise
-
-
-def _enviar_email(to_email: str, subject: str, texto: str, html_content: str, link_para_log: str) -> bool:
-    """Envia por SMTP (Mailtrap). Sem credenciais: no modo dev registra o link; senão, erro explícito."""
-    smtp_host = (settings.MAILTRAP_HOST or "sandbox.smtp.mailtrap.io").strip(" \"'")
-    try:
-        smtp_port = int(str(settings.MAILTRAP_PORT).strip(" \"'"))
-    except Exception:
-        smtp_port = 2525
-    smtp_user = (settings.MAILTRAP_USERNAME or "").strip(" \"'")
-    smtp_pass = (settings.MAILTRAP_PASSWORD or "").strip(" \"'")
-    from_email = (settings.MAILTRAP_FROM_EMAIL or "nao-responda@nivelo.app").strip(" \"'")
-    from_name = (settings.MAILTRAP_FROM_NAME or "Nivelo").strip(" \"'")
-
-    if not smtp_user or not smtp_pass:
-        if settings.EMAIL_LOG_LINK_WITHOUT_SMTP:
-            logger.warning("SMTP não configurado; link (modo dev): %s", link_para_log)
-            return True
-        raise EmailNotConfiguredError("MAILTRAP_USERNAME/MAILTRAP_PASSWORD não configurados; e-mail não enviado")
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = f"{from_name} <{from_email}>"
-    msg["To"] = to_email
-    msg.attach(MIMEText(texto, "plain", "utf-8"))
-    msg.attach(MIMEText(html_content, "html", "utf-8"))
-    try:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.sendmail(from_email, [to_email], msg.as_string())
-    except Exception:
-        logger.exception("Falha ao enviar e-mail via %s:%s", smtp_host, smtp_port)
-        raise
-    logger.info("E-mail '%s' enviado via %s", subject, smtp_host)
-    return True
+    return _enviar_email(to_email, subject, text_content, html_content, reset_url)
 
 
 PAPEL_NO_CONVITE = {"encarregado": "encarregado", "cliente": "cliente da obra"}

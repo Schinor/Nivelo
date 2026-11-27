@@ -389,11 +389,10 @@ def test_forgot_password_limita_solicitacoes_por_usuario(emails_enviados):
     assert len(emails_enviados) == settings.RESET_REQUEST_LIMIT
 
 
-def test_email_sem_credenciais_smtp_falha_explicitamente(monkeypatch):
+def test_email_sem_smtp_configurado_falha_explicitamente(monkeypatch):
     from app.core import email as email_mod
 
-    monkeypatch.setattr(email_mod.settings, "MAILTRAP_USERNAME", "")
-    monkeypatch.setattr(email_mod.settings, "MAILTRAP_PASSWORD", "")
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "")
     monkeypatch.setattr(email_mod.settings, "EMAIL_LOG_LINK_WITHOUT_SMTP", False)
 
     with pytest.raises(email_mod.EmailNotConfiguredError):
@@ -427,8 +426,9 @@ def test_email_escapa_html_no_nome_do_usuario(monkeypatch):
         def sendmail(self, frm, to, msg):
             capturado["msg"] = msg
 
-    monkeypatch.setattr(email_mod.settings, "MAILTRAP_USERNAME", "api")
-    monkeypatch.setattr(email_mod.settings, "MAILTRAP_PASSWORD", "segredo")
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "smtp.exemplo.com")
+    monkeypatch.setattr(email_mod.settings, "SMTP_USERNAME", "api")
+    monkeypatch.setattr(email_mod.settings, "SMTP_PASSWORD", "segredo")
     monkeypatch.setattr(email_mod.smtplib, "SMTP", FakeSMTP)
 
     assert email_mod.send_password_reset_email("a@exemplo.com", "tok", "<script>x</script>") is True
@@ -438,6 +438,66 @@ def test_email_escapa_html_no_nome_do_usuario(monkeypatch):
     corpo = html_parte.get_payload(decode=True).decode("utf-8")
     assert "&lt;script&gt;" in corpo
     assert "<script>" not in corpo
+
+
+class _SmtpGravado:
+    """SMTP falso que registra o que o adaptador fez em cada conexão."""
+
+    conexoes: list = []
+
+    def __init__(self, host, porta, timeout=None):
+        self.registro = {"host": host, "porta": porta, "starttls": False, "login": None, "envios": []}
+        _SmtpGravado.conexoes.append(self.registro)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        self.registro["starttls"] = True
+
+    def login(self, usuario, senha):
+        self.registro["login"] = (usuario, senha)
+
+    def sendmail(self, remetente, destinatarios, msg):
+        self.registro["envios"].append((remetente, destinatarios, msg))
+
+
+def test_adaptador_smtp_sem_login_nem_starttls_como_no_mailpit(monkeypatch):
+    from app.core import email as email_mod
+
+    _SmtpGravado.conexoes = []
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", _SmtpGravado)
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "mailpit")
+    monkeypatch.setattr(email_mod.settings, "SMTP_PORT", 1025)
+    monkeypatch.setattr(email_mod.settings, "SMTP_USERNAME", "")
+    monkeypatch.setattr(email_mod.settings, "SMTP_STARTTLS", False)
+    monkeypatch.setattr(email_mod.settings, "EMAIL_FROM", "nao-responda@nivelo.test")
+
+    assert email_mod.send_convite_email("ze@exemplo.com", "tok", "Rocha", "encarregado", "Ana") is True
+    (conexao,) = _SmtpGravado.conexoes
+    assert (conexao["host"], conexao["porta"]) == ("mailpit", 1025)
+    assert conexao["starttls"] is False and conexao["login"] is None
+    remetente, destinatarios, _ = conexao["envios"][0]
+    assert remetente == "nao-responda@nivelo.test" and destinatarios == ["ze@exemplo.com"]
+
+
+def test_adaptador_smtp_com_starttls_e_login_como_no_relay_de_producao(monkeypatch):
+    from app.core import email as email_mod
+
+    _SmtpGravado.conexoes = []
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", _SmtpGravado)
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "smtp-relay.exemplo.com")
+    monkeypatch.setattr(email_mod.settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(email_mod.settings, "SMTP_USERNAME", "conta")
+    monkeypatch.setattr(email_mod.settings, "SMTP_PASSWORD", "chave")
+    monkeypatch.setattr(email_mod.settings, "SMTP_STARTTLS", True)
+
+    assert email_mod.send_aviso_de_inadimplencia_email("dono@exemplo.com", "Rocha") is True
+    (conexao,) = _SmtpGravado.conexoes
+    assert conexao["starttls"] is True and conexao["login"] == ("conta", "chave")
 
 
 def _criar_e_logar(email, admin=False, senha="password123"):

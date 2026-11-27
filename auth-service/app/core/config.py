@@ -9,13 +9,15 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
     PORT: int = 8001
 
-    # Mailtrap / SMTP
-    MAILTRAP_HOST: str = "sandbox.smtp.mailtrap.io"
-    MAILTRAP_PORT: int = 2525
-    MAILTRAP_USERNAME: str = ""
-    MAILTRAP_PASSWORD: str = ""
-    MAILTRAP_FROM_EMAIL: str = "nao-responda@nivelo.app"
-    MAILTRAP_FROM_NAME: str = "Nivelo"
+    # SMTP (docs/adr/014): Mailpit no dev e no CI, relay do Brevo em produção.
+    # SMTP_HOST vazio = e-mail desligado. Usuário vazio = sem login; o Mailpit não usa STARTTLS.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_STARTTLS: bool = True
+    EMAIL_FROM: str = "nao-responda@nivelo.app"
+    EMAIL_FROM_NAME: str = "Nivelo"
 
     # URL base pública da aplicação para os links dos e-mails. APP_BASE_URL é o nome novo;
     # CATALOGO_URL continua aceito enquanto a stack antiga existir.
@@ -32,7 +34,7 @@ class Settings(BaseSettings):
     RESET_REQUEST_LIMIT: int = 3
     RESET_REQUEST_WINDOW_MINUTES: int = 15
 
-    # Somente desenvolvimento: sem credenciais SMTP, registra o link no log em vez de falhar
+    # Somente desenvolvimento: sem SMTP_HOST, registra o link no log em vez de falhar
     EMAIL_LOG_LINK_WITHOUT_SMTP: bool = False
 
     # Token compartilhado com a API para as rotas /internal (webhook do Stripe já validado).
