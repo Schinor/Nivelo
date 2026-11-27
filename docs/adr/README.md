@@ -18,3 +18,4 @@ Uma página por decisão: contexto, decisão e consequências. Uma decisão nova
 | [012](012-relay-entrega-ao-log-service.md) | O relay da outbox entrega os eventos ao log-service por HTTP | Aceito |
 | [013](013-painel-admin-le-contas-pelo-auth-service.md) | O painel admin lê as contas pelo auth-service | Proposto |
 | [014](014-email-mailpit-brevo.md) | E-mail: porta única, Mailpit no dev e no CI, Brevo em produção | Aceito |
+| [015](015-envio-de-email-pela-outbox.md) | Envio de e-mail pela outbox, com novas tentativas | Proposto |
