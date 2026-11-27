@@ -61,6 +61,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
+    "mailpit: e-mail de verdade pelo adaptador SMTP até o Mailpit (exige MAILPIT_URL)",
     "mariadb: tenancy, política de plano e constraints; rodam também no MariaDB (NIVELO_TESTES_NO_MARIADB=1)",
 ]
 

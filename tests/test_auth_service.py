@@ -1061,3 +1061,80 @@ def test_equipe_confere_o_vinculo_no_banco_e_nao_mostra_vinculo_desativado(convi
     db.commit()
     db.close()
     assert client.get("/equipe", headers=dono).status_code == 403
+
+
+# ── E-mail de verdade no Mailpit (Fase 13, docs/adr/014) ──────────────────────
+# Rodam só com MAILPIT_URL definido (CI e dev): o envio passa pelo adaptador SMTP real até o
+# Mailpit, e a mensagem é conferida pela API dele. Nenhum teste manda e-mail para fora.
+
+MAILPIT_URL = os.environ.get("MAILPIT_URL", "").rstrip("/")
+precisa_do_mailpit = pytest.mark.skipif(not MAILPIT_URL, reason="MAILPIT_URL não definido")
+
+
+@pytest.fixture
+def mailpit(monkeypatch):
+    import httpx
+
+    from app.core import email as email_mod
+
+    smtp = MAILPIT_URL.split("//", 1)[-1].split(":", 1)[0]
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", smtp)
+    monkeypatch.setattr(email_mod.settings, "SMTP_PORT", int(os.environ.get("MAILPIT_SMTP_PORT", "1025")))
+    monkeypatch.setattr(email_mod.settings, "SMTP_USERNAME", "")
+    monkeypatch.setattr(email_mod.settings, "SMTP_STARTTLS", False)
+    monkeypatch.setattr(email_mod.settings, "EMAIL_FROM", "nao-responda@nivelo.test")
+    monkeypatch.setattr(email_mod.settings, "CATALOGO_URL", "http://nivelo.test")
+    monkeypatch.setattr(email_mod.settings, "APP_BASE_URL", "")
+    api = httpx.Client(base_url=f"{MAILPIT_URL}/api/v1", timeout=5)
+    api.delete("/messages").raise_for_status()
+
+    def mensagem_para(endereco):
+        lista = api.get("/messages").raise_for_status().json()["messages"]
+        achadas = [m for m in lista if any(d["Address"] == endereco for d in m["To"])]
+        assert len(achadas) == 1, f"esperava 1 e-mail para {endereco}, chegaram {len(achadas)}"
+        return api.get(f"/message/{achadas[0]['ID']}").raise_for_status().json()
+
+    yield mensagem_para
+    api.close()
+
+
+def _token_do_link(texto, caminho):
+    import re
+
+    achado = re.search(rf"http://nivelo\.test{caminho}\?token=([A-Za-z0-9_\-]+)", texto)
+    assert achado, f"link {caminho} não encontrado no e-mail"
+    return achado.group(1)
+
+
+@pytest.mark.mailpit
+@precisa_do_mailpit
+def test_redefinicao_de_senha_chega_ao_mailpit_com_link_valido(mailpit):
+    _cadastrar("reset-mailpit@exemplo.com")
+
+    assert client.post("/forgot-password", json={"email": "reset-mailpit@exemplo.com"}).status_code == 200
+
+    msg = mailpit("reset-mailpit@exemplo.com")
+    assert msg["Subject"] == "Redefinição de senha — Nivelo"
+    assert msg["From"]["Address"] == "nao-responda@nivelo.test"
+    token = _token_do_link(msg["Text"], "/reset-password")
+    assert token in msg["HTML"]
+    assert client.get(f"/validate-reset-token/{token}").json()["valid"] is True
+    resp = client.post("/reset-password", json={"token": token, "nova_senha": "senhaNova123"})
+    assert resp.status_code == 200
+    assert _logar("reset-mailpit@exemplo.com", "senhaNova123").status_code == 200
+
+
+@pytest.mark.mailpit
+@precisa_do_mailpit
+def test_convite_chega_ao_mailpit_com_link_valido(mailpit):
+    _, dono = _dono("dono-mailpit@exemplo.com", "Rocha Reformas")
+
+    resp = client.post("/convites", json={"email": "ze-mailpit@exemplo.com", "papel": "encarregado"}, headers=dono)
+    assert resp.status_code == 201
+
+    msg = mailpit("ze-mailpit@exemplo.com")
+    assert msg["Subject"] == "Convite de Rocha Reformas no Nivelo"
+    token = _token_do_link(msg["Text"], "/convite")
+    aceite = client.post("/convites/aceitar", json={"token": token, "nome": "Zé Encarregado", "senha": "senha123"})
+    assert aceite.status_code == 200
+    assert _logar("ze-mailpit@exemplo.com").status_code == 200

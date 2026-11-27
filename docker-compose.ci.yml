@@ -33,6 +33,17 @@ services:
       retries: 20
       start_period: 10s
 
+  # Mailpit (docs/adr/014): o workflow confere os e-mails pela API, em 127.0.0.1:8025
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   auth-service:
     build: ./auth-service
     environment:
@@ -40,7 +51,14 @@ services:
       SECRET_KEY: ${CI_SECRET_KEY}
       ALGORITHM: HS256
       PORT: "8001"
-      EMAIL_LOG_LINK_WITHOUT_SMTP: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      EMAIL_FROM: nao-responda@nivelo.test
+      CATALOGO_URL: http://localhost:8000
+    depends_on:
+      mailpit:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
       interval: 5s
