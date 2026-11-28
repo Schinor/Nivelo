@@ -167,3 +167,44 @@ jobs:
           tags: |
             ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:sha-${{ env.SHORT_SHA }}
             ghcr.io/${{ env.OWNER }}/${{ matrix.name }}:latest
+
+  # Deploy na VPS (ADR 017): só depois das imagens publicadas, e só com a VPS configurada no
+  # repositório (Settings → Variables: VPS_HOST, VPS_USUARIO, NIVELO_DOMINIO; Secrets: VPS_SSH_KEY,
+  # VPS_KNOWN_HOSTS). Sem VPS_HOST, o job é pulado. Ver docs/DEPLOY.md.
+  deploy:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.VPS_HOST != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
+    env:
+      VPS: ${{ vars.VPS_USUARIO }}@${{ vars.VPS_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chave SSH do deploy (o host é conferido pelo known_hosts, nunca aceito às cegas)
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "IMAGE_TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Copiar o compose e os arquivos de configuração para /opt/nivelo
+        run: tar czf - docker-compose.yml caddy db/postgres scripts | ssh "$VPS" "tar xzf - -C /opt/nivelo"
+
+      - name: Pull e up com a tag do commit (as migrações rodam no boot)
+        run: |
+          ssh "$VPS" "cd /opt/nivelo && sed -i '/^IMAGE_TAG=/d' .env && echo 'IMAGE_TAG=$IMAGE_TAG' >> .env \
+            && docker compose pull --quiet \
+            && docker compose up -d --remove-orphans --wait --wait-timeout 300"
+
+      - name: Teste de fumaça pelo domínio público
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "https://${{ vars.NIVELO_DOMINIO }}/health/ready"
+
+      - name: Estado dos containers em caso de falha
+        if: failure()
+        run: ssh "$VPS" "cd /opt/nivelo && docker compose ps && docker compose logs --tail 80 api auth-service caddy"
