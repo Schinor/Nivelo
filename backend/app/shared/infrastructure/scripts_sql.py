@@ -31,8 +31,9 @@ def aplicar(conn: Connection, arquivos: Iterable[Path]) -> int:
     total = 0
     for arquivo in arquivos:
         for comando in dividir(arquivo.read_text(encoding="utf-8")):
-            # exec_driver_sql não interpreta ":nome" como parâmetro (o SQL pode ter "dd:mm")
-            conn.exec_driver_sql(comando)
+            # Direto no cursor do driver e sem parâmetros: nem ":nome" (o SQL pode ter "dd:mm") nem
+            # "%" viram placeholder
+            conn.connection.cursor().execute(comando)
             total += 1
     return total
 

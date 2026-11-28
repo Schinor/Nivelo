@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
-# Exporta para db/ o SQL (dialeto MariaDB) de intervalos de revisões do Alembic, sem banco.
+# Exporta para db/ o SQL (dialeto PostgreSQL) de intervalos de revisões do Alembic, sem banco.
 #
 # Uso: scripts/exportar_sql.sh <arquivo> <servico> <de:ate> [<servico> <de:ate> ...]
 #   arquivo: nome em db/, no formato NNN_descricao.sql
 #   servico: auth (auth-service/) ou api (backend/); a ordem dos pares é a ordem no arquivo
 #   de:ate:  revisões do Alembic; "base" começa do zero
 #
-# Exemplo:
-#   scripts/exportar_sql.sh 001_dominio.sql auth 004_premium_stripe:005_identidade \
-#     api api_002_remove_catalogo:api_003_dominio
+# Exemplo (a baseline dos dois serviços, ADR 016):
+#   scripts/exportar_sql.sh 001_dominio.sql auth base:0001_baseline_postgres api base:0001_baseline_postgres
 #
-# O modo offline não lê o banco: a URL abaixo só escolhe o dialeto (mariadb, para o tipo
-# UUID nativo). Migrações que inspecionam o banco tratam o modo offline (ver 001 a 004 do
-# auth-service e api_001_perfis). Os arquivos em db/ são gerados: não edite à mão.
+# O modo offline não lê o banco: a URL abaixo só escolhe o dialeto (postgresql). Cada serviço
+# fixa o próprio schema (SET search_path) no começo do trecho dele. Os arquivos em db/ são
+# gerados: não edite à mão.
 set -euo pipefail
 
 if [ "$#" -lt 3 ] || [ $(( ($# - 1) % 2 )) -ne 0 ]; then
-  sed -n '2,15p' "$0"
+  sed -n '2,14p' "$0"
   exit 1
 fi
 
@@ -29,7 +28,7 @@ trap 'rm -f "$temp"' EXIT
 
 {
   echo "-- Gerado por scripts/exportar_sql.sh a partir do Alembic. Não edite à mão."
-  echo "-- Dialeto: MariaDB 10.7+ (tipo UUID nativo). Ordem de aplicação: db/README.md."
+  echo "-- Dialeto: PostgreSQL 16. Antes: db/postgres/10_roles_e_schemas.sql. Ordem de aplicação: db/README.md."
   while [ "$#" -gt 0 ]; do
     servico="$1"; intervalo="$2"; shift 2
     case "$servico" in
@@ -39,7 +38,7 @@ trap 'rm -f "$temp"' EXIT
     esac
     echo
     echo "-- ===== $servico: $intervalo ====="
-    (cd "$pasta" && DATABASE_URL="mariadb+pymysql://exportar@localhost/nivelo" SECRET_KEY="so-para-exportar" \
+    (cd "$pasta" && DATABASE_URL="postgresql+psycopg://exportar@localhost/nivelo" MIGRACAO_DATABASE_URL="" SECRET_KEY="so-para-exportar" \
       "$alembic" upgrade "$intervalo" --sql 2>/dev/null)
   done
 } > "$temp"

@@ -1,33 +1,35 @@
 # Esquema do banco em SQL
 
-Os arquivos `0NN_*.sql` são **gerados** a partir das migrações do Alembic por `scripts/exportar_sql.sh` (dialeto MariaDB 10.7+). Não edite à mão: uma mudança no esquema começa por uma revisão do Alembic (ADR 008).
+O banco é o PostgreSQL 16, com um schema por serviço (`auth` e `api`) e RLS no schema `api` (ADR 016).
 
 | Arquivo | Conteúdo |
 |---|---|
-| `000_remove_catalogo.sql` | Esquema herdado do projeto anterior (usuários, papéis, reset de senha, perfis), já sem as tabelas do catálogo antigo |
-| `001_dominio.sql` | Identidade do Nivelo (empresas, vínculos, convites) e domínio (obras, diários, ocorrências, fotos, revisões, comentários, assinaturas, eventos do Stripe e outbox) |
-| `002_contrai_papel_antigo.sql` | Contração do papel antigo: sai `usuarios.role`/`role_id` e as tabelas de RBAC (ADR 009) |
-| `003_reset_token_hash.sql` | `reset_tokens` recriada com `token_hash` (SHA-256), como os convites; invalida os tokens emitidos antes |
-| `004_outbox_backoff_e_foto_apos_publicacao.sql` | `outbox.proxima_tentativa_em` e `ultimo_erro` (backoff do relay, ADR 012) e `diario_fotos.apos_publicacao` |
-| `005_remove_premium.sql` | Sai o premium por usuário (`usuarios.premium`, `premium_desde`, `stripe_*` e `stripe_eventos_processados`): a assinatura agora é da empresa, na tabela `assinaturas` (ADR 007) |
+| `postgres/10_roles_e_schemas.sql` | Roles (`nivelo_migracao`, `nivelo_api`, `nivelo_api_sistema`, `nivelo_auth`), schemas e GRANTs de schema. Idempotente. Escrito à mão. |
+| `postgres/20_senhas.sh` | Define as senhas das roles a partir das variáveis `NIVELO_*_SENHA`. |
+| `001_dominio.sql` | **Gerado** a partir das baselines do Alembic (`0001_baseline_postgres` do auth-service e da API) por `scripts/exportar_sql.sh`: tabelas, índices, constraints, políticas `tenant_isolamento` e GRANTs de cada tabela. Não edite à mão: uma mudança no esquema começa por uma revisão do Alembic (ADR 008). |
 | `900_seed_dev.sql` | Dados de desenvolvimento: 2 empresas, cada uma com dono, encarregado, cliente e uma obra, e 3 diários. Escrito à mão. **Nunca em produção.** |
 
-## Banco vazio
+## Banco novo
 
-Em ordem, num banco vazio (os `0NN` criam as tabelas de versão do Alembic, então depois disso `alembic upgrade head` não tem nada a aplicar):
+O container `postgres:16` roda os arquivos de `db/postgres/` sozinho no primeiro boot, se a pasta for montada em `/docker-entrypoint-initdb.d` (ver `docker-compose.dev.yml`). À mão:
 
 ```bash
-for f in db/0*.sql; do mariadb -h <host> -u <usuario> -p <banco> < "$f"; done
-# ou, sem o cliente do MariaDB:
-cd backend && python -m app.shared.infrastructure.scripts_sql "mysql+pymysql://<usuario>:<senha>@<host>/<banco>" ../db/0*.sql
+psql -U postgres -d nivelo -f db/postgres/10_roles_e_schemas.sql
+NIVELO_MIGRACAO_SENHA=... NIVELO_API_SENHA=... NIVELO_API_SISTEMA_SENHA=... NIVELO_AUTH_SENHA=... \
+  POSTGRES_USER=postgres POSTGRES_DB=nivelo bash db/postgres/20_senhas.sh
 ```
 
-Os arquivos são para banco **vazio**. Num banco que já existe (produção), quem atualiza o esquema é o `alembic upgrade head` no boot de cada serviço.
+Depois, quem cria as tabelas é o `alembic upgrade head` no boot de cada serviço, com a role `nivelo_migracao` (`MIGRACAO_DATABASE_URL`). Sem o Alembic, aplique o `001_dominio.sql` com a mesma role. Ele cria as tabelas de versão, então depois disso o `alembic upgrade head` não tem nada a aplicar:
+
+```bash
+cd backend && python -m app.shared.infrastructure.scripts_sql \
+  "postgresql+psycopg://nivelo_migracao:<senha>@<host>/nivelo" ../db/0*.sql
+```
 
 ## Seed de desenvolvimento
 
-A API aplica o `900_seed_dev.sql` no boot quando `SEED=true` (depois das migrações). Com `APP_ENV=production`, o seed se recusa a rodar e o container não sobe. O seed é idempotente: rodar de novo não duplica nada. A senha de todos os usuários do seed é `nivelo-dev-123`.
+A API aplica o `900_seed_dev.sql` no boot quando `SEED=true` (depois das migrações), com a role `nivelo_migracao`, porque o seed grava nos dois schemas. A RLS forçada vale também para a dona das tabelas, então cada bloco da API define o tenant antes (`set_config`). Com `APP_ENV=production`, o seed se recusa a rodar e o container não sobe. O seed é idempotente (`ON CONFLICT DO NOTHING`). A senha de todos os usuários do seed é `nivelo-dev-123`.
 
 ## Conferir tudo
 
-`MARIADB_URL=mysql+pymysql://root:<senha>@127.0.0.1:3306 scripts/verificar_migracoes.sh` sobe o esquema pelo Alembic e pelos `.sql`, compara os dois e aplica o seed duas vezes. O CI roda o mesmo script num MariaDB 11.8.
+`POSTGRES_URL=postgresql+psycopg://postgres:<senha>@127.0.0.1:5432 scripts/verificar_migracoes.sh` sobe o esquema pelo Alembic e pelo `.sql`, compara os dois (colunas, índices, constraints, políticas, RLS e GRANTs) e aplica o seed duas vezes. O CI roda o mesmo script num PostgreSQL 16.

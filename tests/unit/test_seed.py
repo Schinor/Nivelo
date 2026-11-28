@@ -16,7 +16,7 @@ def test_seed_desligado(api, valor):
 def test_sem_seed_nao_toca_no_banco(api):
     seed = api("app.shared.infrastructure.seed")
     # URL inválida de propósito: se tentasse conectar, falharia
-    assert seed.executar("mysql+pymysql://ninguem@host-que-nao-existe/x", "false") == 0
+    assert seed.executar("postgresql+psycopg://ninguem@host-que-nao-existe/x", "false") == 0
 
 
 def test_encontra_o_arquivo_de_seed_no_repositorio(api):
@@ -26,23 +26,27 @@ def test_encontra_o_arquivo_de_seed_no_repositorio(api):
 
 
 def test_seed_e_idempotente_por_construcao(api):
-    """Todo comando do seed é INSERT IGNORE: rodar duas vezes não duplica nada."""
+    """Todo INSERT do seed tem ON CONFLICT DO NOTHING: rodar duas vezes não duplica nada. O resto
+    são os set_config do tenant (a RLS forçada vale também para a dona das tabelas)."""
     seed = api("app.shared.infrastructure.seed")
     scripts_sql = api("app.shared.infrastructure.scripts_sql")
     comandos = scripts_sql.dividir(seed.localizar_seed().read_text(encoding="utf-8"))
-    assert comandos and all(c.startswith("INSERT IGNORE INTO") for c in comandos)
+    inserts = [c for c in comandos if c.startswith("INSERT INTO")]
+    outros = [c for c in comandos if not c.startswith("INSERT INTO")]
+    assert inserts and all(c.endswith("ON CONFLICT DO NOTHING") for c in inserts)
+    assert outros and all(c.startswith("SELECT set_config('app.empresa_id'") for c in outros)
 
 
 @pytest.mark.parametrize("app_env", ["production", "PRODUCTION", " producao ", "prod"])
 def test_seed_ligado_em_producao_e_recusado(api, app_env):
     seed = api("app.shared.infrastructure.seed")
     with pytest.raises(seed.SeedEmProducaoError):
-        seed.executar("mysql+pymysql://ninguem@host-que-nao-existe/x", "true", app_env)
+        seed.executar("postgresql+psycopg://ninguem@host-que-nao-existe/x", "true", app_env)
 
 
 def test_seed_desligado_em_producao_e_permitido(api):
     seed = api("app.shared.infrastructure.seed")
-    assert seed.executar("mysql+pymysql://ninguem@host-que-nao-existe/x", "false", "production") == 0
+    assert seed.executar("postgresql+psycopg://ninguem@host-que-nao-existe/x", "false", "production") == 0
 
 
 def test_boot_falha_com_seed_em_producao():

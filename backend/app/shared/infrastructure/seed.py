@@ -1,7 +1,9 @@
 """Seed de desenvolvimento: aplica db/900_seed_dev.sql quando SEED=true.
 
 Roda no boot da API, depois das migrações (ver Dockerfile). Sem SEED=true não faz nada.
-O seed é idempotente (INSERT IGNORE), então reiniciar o container não duplica dados.
+O seed é idempotente (ON CONFLICT DO NOTHING), então reiniciar o container não duplica dados.
+Ele grava nos schemas auth e api, então roda com a role dona das tabelas (MIGRACAO_DATABASE_URL),
+e não com a nivelo_api.
 
 Com APP_ENV=production e SEED ligado, recusa e sai com erro: o boot do container falha
 (o CMD encadeia com &&), e usuários com senha conhecida nunca chegam à produção.
@@ -68,7 +70,8 @@ def executar(database_url: str, seed: str | None, app_env: str | None = None) ->
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     try:
-        executar(os.environ["DATABASE_URL"], os.environ.get("SEED"), os.environ.get("APP_ENV"))
+        url = os.environ.get("MIGRACAO_DATABASE_URL") or os.environ["DATABASE_URL"]
+        executar(url, os.environ.get("SEED"), os.environ.get("APP_ENV"))
     except SeedEmProducaoError as erro:
         logger.critical("%s", erro)
         raise SystemExit(1) from erro
