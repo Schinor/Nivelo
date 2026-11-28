@@ -9,6 +9,12 @@ export interface Perfil {
   foto_url: string | null;
 }
 
+/** Decisão sobre e-mails de marketing (LGPD), registrada no auth-service. */
+export interface Consentimento {
+  aceita_marketing: boolean;
+  consentimento_em?: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PerfilService {
   constructor(private http: HttpClient) {}
@@ -25,5 +31,13 @@ export class PerfilService {
 
   removerFoto(id: number): Observable<void> {
     return this.http.delete<void>(`/api/perfis/${id}/foto`);
+  }
+
+  consentimento(): Observable<Consentimento> {
+    return this.http.get<Consentimento>('/api/auth/me');
+  }
+
+  trocarConsentimento(aceita: boolean): Observable<Consentimento> {
+    return this.http.put<Consentimento>('/api/auth/me/consentimento', { aceita_marketing: aceita });
   }
 }

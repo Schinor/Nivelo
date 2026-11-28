@@ -29,6 +29,8 @@ export type { Logout$Params as Logout$Params } from './fn/auth/logout';
 export { logout as logout } from './fn/auth/logout';
 export type { Me$Params as Me$Params } from './fn/auth/me';
 export { me as me } from './fn/auth/me';
+export type { TrocarConsentimento$Params as TrocarConsentimento$Params } from './fn/auth/trocar-consentimento';
+export { trocarConsentimento as trocarConsentimento } from './fn/auth/trocar-consentimento';
 export type { ResetPassword$Params as ResetPassword$Params } from './fn/auth/reset-password';
 export { resetPassword as resetPassword } from './fn/auth/reset-password';
 export type { ListUsers$Params as ListUsers$Params } from './fn/auth/list-users';

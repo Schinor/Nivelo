@@ -60,6 +60,12 @@ import { TelaDeAcessoComponent } from './tela-de-acesso.component';
           <span id="senha-ajuda" class="ajuda">Mínimo de 6 caracteres.</span>
         </div>
 
+        <!-- LGPD: opt-in, sempre desmarcado; a recusa também fica registrada -->
+        <label class="consentimento">
+          <input type="checkbox" name="marketing" [(ngModel)]="aceitaMarketing" />
+          <span>Quero receber por e-mail novidades e dicas do Nivelo. Dá para cancelar quando quiser, em Minha conta.</span>
+        </label>
+
         @if (erro(); as e) { <p class="alerta alerta-erro" role="alert">{{ e.mensagem }}</p> }
 
         <button type="submit" class="btn btn-primario btn-grande btn-bloco" [disabled]="enviando() || f.invalid">
@@ -69,7 +75,13 @@ import { TelaDeAcessoComponent } from './tela-de-acesso.component';
       </form>
     </app-tela-de-acesso>
   `,
-  styles: ESTILOS_DE_ACESSO,
+  styles: [
+    ESTILOS_DE_ACESSO,
+    `
+      .consentimento { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--tinta-2); cursor: pointer; }
+      .consentimento input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+    `,
+  ],
 })
 export class CadastroComponent {
   private auth = inject(AuthService);
@@ -80,6 +92,7 @@ export class CadastroComponent {
   nome = '';
   email = '';
   senha = '';
+  aceitaMarketing = false;
   enviando = signal(false);
   erro = signal<ErroDaApi | null>(null);
 
@@ -95,6 +108,7 @@ export class CadastroComponent {
         empresa_nome: this.empresaNome.trim(),
         tipo_pessoa: this.tipoPessoa,
         documento: null,
+        aceita_marketing: this.aceitaMarketing,
       })
       .subscribe({
         next: () =>

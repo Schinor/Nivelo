@@ -19,6 +19,8 @@ class ConviteOut(BaseModel):
     papel: str
     obra_id: uuid.UUID | None = None
     expira_em: datetime
+    # False quando o convite foi gravado mas o e-mail não saiu (SMTP fora, cota): convide de novo depois
+    email_enviado: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 

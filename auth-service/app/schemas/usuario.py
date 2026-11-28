@@ -9,5 +9,12 @@ class UsuarioOut(BaseModel):
     email: str
     admin: bool = False
     criado_em: datetime | None = None
+    aceita_marketing: bool = False
+    consentimento_em: datetime | None = None
+    consentimento_versao: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConsentimentoIn(BaseModel):
+    aceita_marketing: bool

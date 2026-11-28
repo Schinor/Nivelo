@@ -92,6 +92,10 @@ services:
       - SMTP_STARTTLS=${SMTP_STARTTLS:-false}
       - EMAIL_FROM=${EMAIL_FROM:-nao-responda@nivelo.app}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Nivelo}
+      - EMAIL_REPLY_TO=${EMAIL_REPLY_TO:-}
+      # Eventos técnicos (email.falhou) no log-service
+      - LOG_SERVICE_URL=http://log-service:8002
+      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN}
       - CATALOGO_URL=${CATALOGO_URL:-http://localhost:8000}
       - RESET_TOKEN_EXPIRE_MINUTES=${RESET_TOKEN_EXPIRE_MINUTES:-30}
       - RESET_REQUEST_LIMIT=${RESET_REQUEST_LIMIT:-3}

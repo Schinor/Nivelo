@@ -32,6 +32,7 @@ from app.schemas.identidade import (
     VinculoOut,
 )
 from app.schemas.usuario import (
+    ConsentimentoIn,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     ResetPasswordRequest,
@@ -183,6 +184,17 @@ async def me(request: Request):
         "GET",
         "/me",
         headers={"authorization": auth_header},
+    )
+
+
+@router.put("/me/consentimento", response_model=UsuarioOut, responses={**UNAUTHORIZED, **AUTH_SERVICE_INDISPONIVEL})
+async def trocar_consentimento(payload: ConsentimentoIn, request: Request):
+    """A própria pessoa aceita ou recusa os e-mails de marketing (LGPD). A conta é a do token."""
+    auth_header = request.headers.get("authorization")
+    if not auth_header:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token não fornecido")
+    return await forward_request(
+        "PUT", "/me/consentimento", json_data=payload.model_dump(), headers={"authorization": auth_header}
     )
 
 

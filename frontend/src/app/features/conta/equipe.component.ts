@@ -137,7 +137,12 @@ export class EquipeComponent implements OnInit {
     this.erro.set(null);
     try {
       const c = await this.servico.convidar(this.email.trim(), this.papel, this.obraId);
-      this.avisos.sucesso(`Convite enviado para ${c.email}. Ele vale por 72 horas.`);
+      if (c.email_enviado === false) {
+        // O convite foi gravado, mas o e-mail não saiu: convidar de novo depois gera um link novo
+        this.avisos.erro(`O convite para ${c.email} foi criado, mas o e-mail não saiu agora. Tente convidar de novo em alguns minutos.`);
+      } else {
+        this.avisos.sucesso(`Convite enviado para ${c.email}. Ele vale por 72 horas.`);
+      }
       this.email = '';
     } catch (e) {
       this.erro.set(paraErroDaApi(e));

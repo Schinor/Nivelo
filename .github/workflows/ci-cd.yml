@@ -117,7 +117,10 @@ jobs:
           curl --fail --silent --show-error -o /dev/null -H 'Content-Type: application/json' \
             -d '{"email":"fumaca@exemplo.com"}' http://localhost:8000/api/auth/forgot-password
           for i in 1 2 3 4 5; do
-            total=$(curl -s "http://127.0.0.1:8025/api/v1/search?query=to:fumaca@exemplo.com" | python -c "import json,sys; print(json.load(sys.stdin)['messages_count'])")
+            # O cadastro também manda as boas-vindas: conta só a redefinição de senha
+            total=$(curl -s -G "http://127.0.0.1:8025/api/v1/search" \
+              --data-urlencode 'query=to:fumaca@exemplo.com subject:"Redefinição de senha"' \
+              | python -c "import json,sys; print(json.load(sys.stdin)['messages_count'])")
             [ "$total" = "1" ] && exit 0
             sleep 1
           done

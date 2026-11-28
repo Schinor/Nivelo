@@ -122,7 +122,11 @@ services:
       - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
       - EMAIL_FROM=${EMAIL_FROM:-nao-responda@${NIVELO_DOMINIO}}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Nivelo}
+      - EMAIL_REPLY_TO=${EMAIL_REPLY_TO:-}
       - EMAIL_LOG_LINK_WITHOUT_SMTP=false
+      # Eventos técnicos (email.falhou) no log-service
+      - LOG_SERVICE_URL=http://log-service:8002
+      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN:?}
       # URL pública dos links dos e-mails
       - APP_BASE_URL=https://${NIVELO_DOMINIO:?}
       - CATALOGO_URL=https://${NIVELO_DOMINIO:?}

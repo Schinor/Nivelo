@@ -306,6 +306,25 @@ def test_logout_exige_jwt_e_registra_evento(monkeypatch):
     assert eventos == [{"acao": "logout", "usuario_id": 5, "recurso": None, "detalhes": None}]
 
 
+def test_consentimento_repassa_o_token_e_o_corpo_ao_auth_service(monkeypatch):
+    app, _, _, TestClient = setup_api_app()
+    client = TestClient(app)
+    chamadas = []
+
+    async def fake_forward(method, path, json_data=None, headers=None, **kw):
+        chamadas.append((method, path, json_data, (headers or {}).get("authorization")))
+        return {"id": 7, "nome": "Ana", "email": "ana@x.com", "aceita_marketing": json_data["aceita_marketing"]}
+
+    monkeypatch.setattr("app.routes.auth.forward_request", fake_forward)
+    corpo = {"aceita_marketing": True}
+    assert client.put("/api/auth/me/consentimento", json=corpo).status_code == 401
+    assert chamadas == []  # sem token não chega ao auth-service
+
+    resp = client.put("/api/auth/me/consentimento", json=corpo, headers={"Authorization": "Bearer t"})
+    assert resp.status_code == 200 and resp.json()["aceita_marketing"] is True
+    assert chamadas == [("PUT", "/me/consentimento", {"aceita_marketing": True}, "Bearer t")]
+
+
 def test_cliente_de_log_nunca_levanta_excecao_com_log_service_fora():
     import asyncio
 

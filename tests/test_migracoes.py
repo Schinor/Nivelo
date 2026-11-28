@@ -63,10 +63,26 @@ def test_baseline_da_identidade_cria_as_tabelas_sem_o_rbac_antigo(banco):
 def test_baseline_da_identidade_desce_e_sobe_de_novo(banco):
     alembic("auth", banco, "upgrade", "head")
     assert "Running upgrade" not in alembic("auth", banco, "upgrade", "head")
-    alembic("auth", banco, "downgrade", "-1")
+    alembic("auth", banco, "downgrade", "base")
     assert not TABELAS_DA_IDENTIDADE & tabelas(banco)
     alembic("auth", banco, "upgrade", "head")
     assert TABELAS_DA_IDENTIDADE <= tabelas(banco)
+
+
+def test_consentimento_de_marketing_nasce_recusado_e_desce(banco):
+    alembic("auth", banco, "upgrade", "head")
+
+    def colunas():
+        with conectar(banco) as conn:
+            return {r[1] for r in conn.execute("PRAGMA table_info(usuarios)")}
+
+    assert {"aceita_marketing", "consentimento_em", "consentimento_versao"} <= colunas()
+    with conectar(banco) as conn:
+        conn.execute("INSERT INTO usuarios (nome, email, senha_hash) VALUES ('Ana', 'ana@x.com', 'h')")
+        assert conn.execute("SELECT aceita_marketing FROM usuarios").fetchone()[0] == 0
+    alembic("auth", banco, "downgrade", "0001_baseline_postgres")
+    assert not {"aceita_marketing", "consentimento_em", "consentimento_versao"} & colunas()
+    alembic("auth", banco, "upgrade", "head")
 
 
 def test_email_e_unico_sem_distinguir_maiusculas(banco):

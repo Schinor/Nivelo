@@ -7,6 +7,7 @@ O banco é o PostgreSQL 16, com um schema por serviço (`auth` e `api`) e RLS no
 | `postgres/10_roles_e_schemas.sql` | Roles (`nivelo_migracao`, `nivelo_api`, `nivelo_api_sistema`, `nivelo_auth`), schemas e GRANTs de schema. Idempotente. Escrito à mão. |
 | `postgres/20_senhas.sh` | Define as senhas das roles a partir das variáveis `NIVELO_*_SENHA`. |
 | `001_dominio.sql` | **Gerado** a partir das baselines do Alembic (`0001_baseline_postgres` do auth-service e da API) por `scripts/exportar_sql.sh`: tabelas, índices, constraints, políticas `tenant_isolamento` e GRANTs de cada tabela. Não edite à mão: uma mudança no esquema começa por uma revisão do Alembic (ADR 008). |
+| `002_consentimento_marketing.sql` | **Gerado**: `usuarios.aceita_marketing`, `consentimento_em` e `consentimento_versao` (LGPD, Fase 16). |
 | `900_seed_dev.sql` | Dados de desenvolvimento: 2 empresas, cada uma com dono, encarregado, cliente e uma obra, e 3 diários. Escrito à mão. **Nunca em produção.** |
 
 ## Banco novo

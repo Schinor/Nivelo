@@ -7,6 +7,7 @@
  */
 export interface ConviteOut {
   email: string;
+  email_enviado?: boolean;
   expira_em: string;
   id: string;
   obra_id?: (string | null);

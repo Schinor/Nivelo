@@ -1,0 +1,8 @@
+Boas-vindas ao Nivelo, $nome!
+
+A conta de $empresa está pronta. Por onde começar:
+1. Cadastre a primeira obra.
+2. Registre o diário do dia, com fotos e ocorrências.
+3. Convide o encarregado e o cliente da obra.
+
+Abra o Nivelo: $link

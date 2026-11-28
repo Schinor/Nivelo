@@ -12,6 +12,7 @@ export type { CheckoutIn } from './models/checkout-in';
 export type { ClimaIn } from './models/clima-in';
 export type { ComentarioIn } from './models/comentario-in';
 export type { ComentarioOut } from './models/comentario-out';
+export type { ConsentimentoIn } from './models/consentimento-in';
 export type { ContextoOut } from './models/contexto-out';
 export type { ConviteIn } from './models/convite-in';
 export type { ConviteOut } from './models/convite-out';

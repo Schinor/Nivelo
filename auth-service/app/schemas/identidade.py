@@ -52,6 +52,8 @@ class CadastroIn(BaseModel):
     empresa_nome: str = Field(min_length=2, max_length=160, description="Nome da sua empresa ou seu nome profissional")
     tipo_pessoa: TipoPessoa = "PF"
     documento: str | None = None
+    # Opt-in de e-mails de marketing (LGPD): falso se não vier, como a caixa desmarcada da tela
+    aceita_marketing: bool = False
 
     @model_validator(mode="after")
     def _normalizar(self) -> "CadastroIn":

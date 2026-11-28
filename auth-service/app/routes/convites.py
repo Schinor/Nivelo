@@ -68,13 +68,14 @@ def convidar(payload: ConviteIn, sessao: SessaoAtual = Depends(sessao_atual), db
     db.commit()
     db.refresh(convite)
 
-    try:
-        send_convite_email(email, token, meu.empresa.nome, payload.papel, sessao.usuario.nome)
-    except Exception:
-        # O convite fica registrado; o dono pode convidar de novo (um convite novo invalida nada)
+    # Falha no envio não derruba o pedido: o convite fica gravado, a falha vira log e o evento
+    # email.falhou, e a resposta avisa para o dono convidar de novo depois
+    enviado = send_convite_email(
+        email, token, meu.empresa.nome, payload.papel, sessao.usuario.nome, empresa_id=str(empresa_id)
+    )
+    if not enviado:
         logger.warning("convite %s criado, mas o e-mail não foi enviado", convite.id)
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Convite criado, mas o e-mail não pôde ser enviado")
-    return convite
+    return {**ConviteOut.model_validate(convite).model_dump(), "email_enviado": enviado}
 
 
 @router.post("/convites/aceitar", response_model=AceiteOut, responses={400: {"description": CONVITE_INVALIDO}})
