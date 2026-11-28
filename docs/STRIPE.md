@@ -29,21 +29,21 @@ Em **Settings → Billing → Customer portal**:
 
 - permita trocar de plano entre Pro e Construtora;
 - permita o cancelamento **imediato** (para o teste);
-- defina o link de retorno como `https://marcio-mazega-isw055.lapps.studio/assinatura`;
+- defina o link de retorno como `https://<NIVELO_DOMINIO>/assinatura`;
 - salve as alterações do modo de teste.
 
 ## 3. Webhook
 
 Em **Developers → Webhooks → Add destination**:
 
-- URL: `https://marcio-mazega-isw055.lapps.studio/webhooks/stripe` (sem a porta 8220: o Stripe entra
-  pelo domínio público);
+- URL: `https://<NIVELO_DOMINIO>/webhooks/stripe` (o Stripe entra pelo domínio público, pela
+  Cloudflare e pelo Caddy);
 - eventos: `checkout.session.completed`, `customer.subscription.updated`,
   `customer.subscription.deleted` e `invoice.payment_failed`.
 
 Depois de criar, copie o **Signing secret** do destino.
 
-## 4. Variáveis da stack
+## 4. Variáveis da produção (`/opt/nivelo/.env`)
 
 | Variável | Valor |
 |---|---|
@@ -51,11 +51,21 @@ Depois de criar, copie o **Signing secret** do destino.
 | `STRIPE_WEBHOOK_SECRET` | Signing secret do passo 3 |
 | `STRIPE_PRICE_PRO` | ID do preço do Pro (`price_...`, nunca `prod_...`) |
 | `STRIPE_PRICE_CONSTRUTORA` | ID do preço da Construtora (`price_...`, nunca `prod_...`) |
-| `FRONTEND_URL` | `https://marcio-mazega-isw055.lapps.studio` |
 | `AUTH_INTERNAL_TOKEN` | `openssl rand -hex 32` (sem ele, a Minha Conta não carrega, o e-mail de inadimplência não sai e o painel admin fica sem usuários) |
 
-A variável antiga `STRIPE_PRICE_ID` não é mais usada e pode sair da stack. Sem qualquer uma das quatro
-variáveis `STRIPE_*`, o checkout e o webhook respondem 503.
+O `FRONTEND_URL` (para onde o Stripe devolve o usuário) é montado pelo `docker-compose.yml` a partir
+do `NIVELO_DOMINIO`. Sem qualquer uma das quatro variáveis `STRIPE_*`, o checkout e o webhook
+respondem 503.
+
+### Troca para a VPS (Fase 15, ainda em modo de teste)
+
+1. Crie um destino de webhook **novo** com a URL do domínio novo (passo 3) e os mesmos eventos.
+2. Ponha o **Signing secret novo** em `STRIPE_WEBHOOK_SECRET` no `.env` da VPS. Cada destino tem o
+   seu segredo: o antigo não vale para o novo.
+3. Troque o link de retorno do portal (passo 2) para o domínio novo.
+4. Faça um checkout de teste no domínio novo e confira, em **Developers → Webhooks → <destino>**, o
+   evento entregue com 200.
+5. Só depois da virada (`docs/DEPLOY.md`), **desative** o destino antigo, o do subdomínio do professor.
 
 Na stack do professor, antes do **Pull and redeploy**, o dump do banco era o passo 0 do deploy
 (`git show bcbb117:docs/DEPLOY.md`): a migração `008_remove_premium` apagava as colunas e a tabela do
