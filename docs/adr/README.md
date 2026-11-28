@@ -20,3 +20,4 @@ Uma página por decisão: contexto, decisão e consequências. Uma decisão nova
 | [014](014-email-mailpit-brevo.md) | E-mail: porta única, Mailpit no dev e no CI, Brevo em produção | Aceito |
 | [015](015-envio-de-email-pela-outbox.md) | Envio de e-mail pela outbox, com novas tentativas | Proposto |
 | [016](016-postgresql-com-rls.md) | PostgreSQL 16 com Row-Level Security | Aceito |
+| [017](017-vps-propria.md) | VPS própria no lugar da stack do professor | Proposto |
