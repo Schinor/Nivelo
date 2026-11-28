@@ -1,0 +1,6 @@
+$quem convidou você para acompanhar as obras de $empresa como $como.
+
+Aceite em até $horas horas (uso único):
+$link
+
+Não esperava este convite? Ignore este e-mail.

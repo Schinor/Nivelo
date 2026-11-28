@@ -21,9 +21,20 @@ class Usuario(Base):
     # Admin da plataforma: não pertence a empresa nenhuma e não lê dados de obras (ADR 004)
     admin_plataforma: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
 
+    # Consentimento de marketing (LGPD): opt-in, com a data e a versão do texto da última decisão
+    aceita_marketing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    consentimento_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
+    consentimento_versao: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     reset_tokens = relationship("ResetToken", back_populates="usuario", cascade="all, delete-orphan")
     # O ORM apaga os vínculos (o banco também tem ON DELETE CASCADE)
     vinculos = relationship("Vinculo", cascade="all, delete-orphan")
+
+    def decidir_marketing(self, aceita: bool, versao: str) -> None:
+        """Registra a decisão (aceite ou recusa), quando ela foi tomada e o texto que a pessoa viu."""
+        self.aceita_marketing = aceita
+        self.consentimento_em = datetime.now(UTC)
+        self.consentimento_versao = versao
 
     @validates("email")
     def _email_em_minusculas(self, _chave: str, email: str) -> str:

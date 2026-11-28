@@ -1,0 +1,5 @@
+O pagamento da assinatura de $empresa falhou.
+
+Enquanto ele não for regularizado, a empresa fica com os limites do plano Free. Nenhum diário é apagado.
+Atualize o pagamento em:
+$link

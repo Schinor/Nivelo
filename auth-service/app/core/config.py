@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     SMTP_STARTTLS: bool = True
     EMAIL_FROM: str = "nao-responda@nivelo.app"
     EMAIL_FROM_NAME: str = "Nivelo"
+    # Para onde vão as respostas (o remetente é nao-responda@); vazio = sem Reply-To
+    EMAIL_REPLY_TO: str = ""
+
+    # log-service, para os eventos técnicos (ex.: email.falhou). Vazio = só log local.
+    LOG_SERVICE_URL: str = ""
+    LOG_INTERNAL_TOKEN: str = ""
 
     # URL base pública da aplicação para os links dos e-mails. APP_BASE_URL é o nome novo;
     # CATALOGO_URL continua aceito enquanto a stack antiga existir.
@@ -33,6 +39,10 @@ class Settings(BaseSettings):
     # Limite de solicitações de redefinição por usuário dentro da janela (anti-abuso)
     RESET_REQUEST_LIMIT: int = 3
     RESET_REQUEST_WINDOW_MINUTES: int = 15
+
+    # Versão do texto de consentimento de marketing mostrado no cadastro e na conta (LGPD).
+    # Mude quando o texto mudar: cada aceite guarda a versão que a pessoa viu.
+    CONSENTIMENTO_VERSAO: str = "2026-11-28"
 
     # Somente desenvolvimento: sem SMTP_HOST, registra o link no log em vez de falhar
     EMAIL_LOG_LINK_WITHOUT_SMTP: bool = False

@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,7 +13,7 @@ from app.core.api_responses import (
 )
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.email import send_password_reset_email
+from app.core.email import send_boas_vindas_email, send_password_reset_email
 from app.core.security import get_current_user, hash_password, verify_password
 from app.models.usuario import Usuario
 from app.repositories import identidade_repo, reset_token_repo, usuario_repo
@@ -26,7 +26,7 @@ from app.schemas.auth import (
     ValidateTokenResponse,
 )
 from app.schemas.identidade import CadastroIn, CadastroOut, TokenOut
-from app.schemas.usuario import UsuarioOut
+from app.schemas.usuario import ConsentimentoIn, UsuarioOut
 
 logger = logging.getLogger("auth-service.auth")
 
@@ -47,10 +47,12 @@ EMAIL_EM_USO = 'Este e-mail já tem conta. Entre com ele e crie a nova empresa e
     status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "E-mail ou CPF/CNPJ já cadastrado"}},
 )
-def cadastro(payload: CadastroIn, db: Session = Depends(get_db)):
+def cadastro(payload: CadastroIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Cria a empresa, o usuário e o vínculo `dono` numa transação só.
 
     O papel nunca vem do corpo: quem se cadastra é sempre o dono da empresa que está criando.
+    A decisão sobre e-mails de marketing (opt-in) fica registrada com a data e a versão do texto.
+    O e-mail de boas-vindas sai depois da resposta; se falhar, vira só o evento email.falhou.
     """
     if usuario_repo.get_by_email(db, payload.email):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=EMAIL_EM_USO)
@@ -62,6 +64,7 @@ def cadastro(payload: CadastroIn, db: Session = Depends(get_db)):
         email=payload.email.strip().lower(),
         senha_hash=hash_password(payload.senha),
     )
+    usuario.decidir_marketing(payload.aceita_marketing, settings.CONSENTIMENTO_VERSAO)
     try:
         db.add(usuario)
         db.flush()
@@ -73,6 +76,14 @@ def cadastro(payload: CadastroIn, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="E-mail ou CPF/CNPJ já cadastrado")
     db.refresh(usuario)
+    background.add_task(
+        send_boas_vindas_email,
+        usuario.email,
+        usuario.nome,
+        vinculo.empresa.nome,
+        usuario_id=usuario.id,
+        empresa_id=str(vinculo.empresa.id),
+    )
     return {"usuario": usuario, "empresa": vinculo.empresa, "papel": vinculo.papel}
 
 
@@ -94,6 +105,17 @@ def me(current_user=Depends(get_current_user)):
     return current_user
 
 
+@router.put("/me/consentimento", response_model=UsuarioOut, responses={**UNAUTHORIZED})
+def trocar_consentimento(
+    payload: ConsentimentoIn, current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """A própria pessoa aceita ou recusa os e-mails de marketing. Só vale para a conta do token."""
+    current_user.decidir_marketing(payload.aceita_marketing, settings.CONSENTIMENTO_VERSAO)
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     # Resposta sempre neutra: não revela se o e-mail está cadastrado nem se o envio falhou
@@ -108,15 +130,8 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
     _, token = reset_token_repo.create_reset_token(db, usuario.id)
 
-    try:
-        send_password_reset_email(
-            to_email=usuario.email,
-            token=token,
-            user_name=usuario.nome,
-        )
-    except Exception:
-        # Já registrado em send_password_reset_email; mantém a resposta neutra
-        pass
+    # Falha no envio vira log e o evento email.falhou (em send_*); a resposta continua neutra
+    send_password_reset_email(to_email=usuario.email, token=token, user_name=usuario.nome, usuario_id=usuario.id)
 
     return {"message": FORGOT_PASSWORD_MESSAGE}
 

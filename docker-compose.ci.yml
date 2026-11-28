@@ -77,6 +77,9 @@ services:
       SMTP_PORT: "1025"
       SMTP_STARTTLS: "false"
       EMAIL_FROM: nao-responda@nivelo.test
+      EMAIL_REPLY_TO: suporte@nivelo.test
+      LOG_SERVICE_URL: http://log-service:8002
+      LOG_INTERNAL_TOKEN: ${CI_LOG_TOKEN}
       CATALOGO_URL: http://localhost:8000
     depends_on:
       postgres:

@@ -1,0 +1,8 @@
+Olá, $nome!
+
+Recebemos um pedido para redefinir a sua senha no Nivelo.
+O link vale por $minutos minutos e só pode ser usado uma vez:
+
+$link
+
+Não pediu a troca? Ignore este e-mail: a sua senha continua a mesma.

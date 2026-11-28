@@ -9,8 +9,16 @@ class UsuarioOut(BaseModel):
     email: str
     admin: bool = False
     criado_em: datetime | None = None
+    # Consentimento de marketing (LGPD), registrado pelo auth-service
+    aceita_marketing: bool = False
+    consentimento_em: datetime | None = None
+    consentimento_versao: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConsentimentoIn(BaseModel):
+    aceita_marketing: bool
 
 
 class ForgotPasswordRequest(BaseModel):

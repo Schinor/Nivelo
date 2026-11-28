@@ -73,7 +73,7 @@ def emails_enviados(monkeypatch):
     """Substitui o envio SMTP e registra (to_email, token, user_name) de cada chamada."""
     enviados = []
 
-    def fake_send(to_email, token, user_name="Usuário"):
+    def fake_send(to_email, token, user_name="Usuário", **_):
         enviados.append({"to": to_email, "token": token, "nome": user_name})
         return True
 
@@ -359,10 +359,14 @@ def test_forgot_password_falha_de_envio_mantem_resposta_neutra(monkeypatch):
         },
     )
 
-    def send_quebrado(*args, **kwargs):
-        raise ConnectionError("SMTP indisponível")
+    from app.core import email as email_mod
 
-    monkeypatch.setattr("app.routes.auth.send_password_reset_email", send_quebrado)
+    class SmtpFora:
+        def __init__(self, *a, **k):
+            raise ConnectionError("SMTP indisponível")
+
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "smtp.exemplo.com")
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", SmtpFora)
 
     resp = client.post("/forgot-password", json={"email": "falha@exemplo.com"})
     assert resp.status_code == 200
@@ -395,8 +399,8 @@ def test_email_sem_smtp_configurado_falha_explicitamente(monkeypatch):
     monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "")
     monkeypatch.setattr(email_mod.settings, "EMAIL_LOG_LINK_WITHOUT_SMTP", False)
 
-    with pytest.raises(email_mod.EmailNotConfiguredError):
-        email_mod.send_password_reset_email("a@exemplo.com", "tok", "Fulano")
+    # Sem SMTP e fora do modo dev: não levanta erro (não derruba a requisição), devolve False
+    assert email_mod.send_password_reset_email("a@exemplo.com", "tok", "Fulano") is False
 
     monkeypatch.setattr(email_mod.settings, "EMAIL_LOG_LINK_WITHOUT_SMTP", True)
     assert email_mod.send_password_reset_email("a@exemplo.com", "tok", "Fulano") is True
@@ -602,7 +606,7 @@ def test_aviso_de_inadimplencia_vai_so_para_os_donos_da_empresa(monkeypatch, int
 
     enviados = []
     monkeypatch.setattr(
-        internos, "send_aviso_de_inadimplencia_email", lambda email, nome: enviados.append((email, nome))
+        internos, "send_aviso_de_inadimplencia_email", lambda email, nome, **_: enviados.append((email, nome)) or True
     )
     empresa = SimpleNamespace(nome="Construtora X")
     equipe = [
@@ -857,7 +861,7 @@ def test_rotas_do_rbac_antigo_nao_existem_mais():
 def convites_enviados(monkeypatch):
     enviados = []
 
-    def fake_send(to_email, token, empresa_nome, papel, convidado_por):
+    def fake_send(to_email, token, empresa_nome, papel, convidado_por, **_):
         enviados.append({"to": to_email, "token": token, "empresa": empresa_nome, "papel": papel})
         return True
 
@@ -1088,9 +1092,13 @@ def mailpit(monkeypatch):
     api = httpx.Client(base_url=f"{MAILPIT_URL}/api/v1", timeout=5)
     api.delete("/messages").raise_for_status()
 
-    def mensagem_para(endereco):
+    def mensagem_para(endereco, assunto=None):
         lista = api.get("/messages").raise_for_status().json()["messages"]
-        achadas = [m for m in lista if any(d["Address"] == endereco for d in m["To"])]
+        achadas = [
+            m
+            for m in lista
+            if any(d["Address"] == endereco for d in m["To"]) and (assunto is None or m["Subject"] == assunto)
+        ]
         assert len(achadas) == 1, f"esperava 1 e-mail para {endereco}, chegaram {len(achadas)}"
         return api.get(f"/message/{achadas[0]['ID']}").raise_for_status().json()
 
@@ -1113,7 +1121,7 @@ def test_redefinicao_de_senha_chega_ao_mailpit_com_link_valido(mailpit):
 
     assert client.post("/forgot-password", json={"email": "reset-mailpit@exemplo.com"}).status_code == 200
 
-    msg = mailpit("reset-mailpit@exemplo.com")
+    msg = mailpit("reset-mailpit@exemplo.com", "Redefinição de senha — Nivelo")
     assert msg["Subject"] == "Redefinição de senha — Nivelo"
     assert msg["From"]["Address"] == "nao-responda@nivelo.test"
     token = _token_do_link(msg["Text"], "/reset-password")
@@ -1138,3 +1146,136 @@ def test_convite_chega_ao_mailpit_com_link_valido(mailpit):
     aceite = client.post("/convites/aceitar", json={"token": token, "nome": "Zé Encarregado", "senha": "senha123"})
     assert aceite.status_code == 200
     assert _logar("ze-mailpit@exemplo.com").status_code == 200
+
+
+# ── Fase 16: templates, falha de envio e consentimento de marketing ───────────
+
+
+@pytest.mark.parametrize("template", ["redefinicao_de_senha", "convite", "pagamento_falhou", "boas_vindas"])
+def test_templates_tem_html_e_texto_e_escapam_o_que_vem_do_usuario(template):
+    from app.core import email as email_mod
+
+    valores = {
+        "nome": "<b>Zé</b>",
+        "quem": "<b>Zé</b>",
+        "empresa": "Rocha & Filhos",
+        "como": "encarregado",
+        "horas": 72,
+        "minutos": 30,
+        "link": "http://nivelo.test/x?token=abc",
+    }
+    texto, pagina = email_mod.renderizar(template, "Assunto <teste>", **valores)
+    assert "http://nivelo.test/x?token=abc" in texto and "http://nivelo.test/x?token=abc" in pagina
+    assert "<b>Zé</b>" not in pagina
+    if template in ("convite", "pagamento_falhou", "boas_vindas"):
+        assert "Rocha &amp; Filhos" in pagina
+    assert "#2F6B4F" in pagina and "Assunto &lt;teste&gt;" in pagina  # layout da marca
+    assert "$" not in texto and "$" not in pagina  # nenhuma variável sobrando
+
+
+def test_reply_to_vai_no_cabecalho_quando_configurado(monkeypatch):
+    from app.core import email as email_mod
+
+    _SmtpGravado.conexoes = []
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", _SmtpGravado)
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "mailpit")
+    monkeypatch.setattr(email_mod.settings, "SMTP_USERNAME", "")
+    monkeypatch.setattr(email_mod.settings, "SMTP_STARTTLS", False)
+    monkeypatch.setattr(email_mod.settings, "EMAIL_REPLY_TO", "suporte@nivelo.test")
+
+    assert email_mod.send_boas_vindas_email("ana@exemplo.com", "Ana", "Ana Reformas") is True
+    _, _, bruto = _SmtpGravado.conexoes[0]["envios"][0]
+    assert message_from_string(bruto)["Reply-To"] == "suporte@nivelo.test"
+
+
+def test_falha_de_envio_vira_log_estruturado_e_evento_sem_o_email(monkeypatch, caplog):
+    import json
+    import logging
+
+    from app.core import email as email_mod
+
+    eventos = []
+    monkeypatch.setattr(email_mod, "registrar_evento", lambda acao, **k: eventos.append((acao, k)))
+
+    import smtplib
+
+    class SmtpRecusa:
+        def __init__(self, *a, **k):
+            raise smtplib.SMTPDataError(554, "cota diária excedida")
+
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "smtp.exemplo.com")
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", SmtpRecusa)
+
+    with caplog.at_level(logging.ERROR, logger="auth-service.email"):
+        enviado = email_mod.send_convite_email(
+            "segredo@exemplo.com", "tok", "Rocha", "cliente", "Ana", empresa_id="0190f3a0-0000-7000-8000-00000000000a"
+        )
+
+    assert enviado is False
+    [(acao, dados)] = eventos
+    assert acao == "email.falhou" and dados["recurso"] == "email"
+    assert json.loads(dados["detalhes"])["tipo"] == "convite"
+    linha = json.loads(caplog.records[-1].getMessage())
+    assert linha["evento"] == "email.falhou" and "SMTPDataError" in linha["motivo"]
+    assert "segredo@exemplo.com" not in caplog.text and "segredo@exemplo.com" not in str(eventos)
+
+
+def test_convite_com_smtp_fora_responde_201_e_avisa_que_o_email_nao_saiu(monkeypatch):
+    from app.core import email as email_mod
+
+    class SmtpFora:
+        def __init__(self, *a, **k):
+            raise ConnectionError("SMTP indisponível")
+
+    monkeypatch.setattr(email_mod.settings, "SMTP_HOST", "smtp.exemplo.com")
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", SmtpFora)
+    _, dono = _dono("dono-smtp-fora@exemplo.com")
+
+    resp = client.post("/convites", json={"email": "ze-fora@exemplo.com", "papel": "cliente"}, headers=dono)
+    assert resp.status_code == 201
+    assert resp.json()["email_enviado"] is False
+
+
+def test_convite_enviado_responde_email_enviado(convites_enviados):
+    _, dono = _dono("dono-ok@exemplo.com")
+    resp = client.post("/convites", json={"email": "ze-ok@exemplo.com", "papel": "cliente"}, headers=dono)
+    assert resp.status_code == 201 and resp.json()["email_enviado"] is True
+
+
+def test_cadastro_sem_opt_in_registra_a_recusa_com_a_versao_do_texto():
+    from app.core.config import settings
+
+    cad = _cadastrar("sem-marketing@exemplo.com").json()["usuario"]
+    assert cad["aceita_marketing"] is False
+    assert cad["consentimento_versao"] == settings.CONSENTIMENTO_VERSAO and cad["consentimento_em"]
+
+
+def test_cadastro_com_opt_in_marca_o_aceite():
+    cad = _cadastrar("com-marketing@exemplo.com", aceita_marketing=True).json()["usuario"]
+    assert cad["aceita_marketing"] is True
+
+
+def test_troca_de_consentimento_vale_so_para_a_propria_conta():
+    _cadastrar("ana-consente@exemplo.com")
+    _cadastrar("bia-consente@exemplo.com")
+    ana = _auth(_logar("ana-consente@exemplo.com").json()["access_token"])
+    bia = _auth(_logar("bia-consente@exemplo.com").json()["access_token"])
+
+    assert client.put("/me/consentimento", json={"aceita_marketing": True}).status_code == 401
+    resp = client.put("/me/consentimento", json={"aceita_marketing": True}, headers=ana)
+    assert resp.status_code == 200 and resp.json()["aceita_marketing"] is True
+    assert client.get("/me", headers=ana).json()["aceita_marketing"] is True
+    assert client.get("/me", headers=bia).json()["aceita_marketing"] is False
+
+    resp = client.put("/me/consentimento", json={"aceita_marketing": False}, headers=ana)
+    assert resp.json()["aceita_marketing"] is False
+
+
+@pytest.mark.mailpit
+@precisa_do_mailpit
+def test_boas_vindas_chega_ao_mailpit_depois_do_cadastro(mailpit):
+    assert _cadastrar("boas-vindas@exemplo.com", "Ana Reformas").status_code == 201
+
+    msg = mailpit("boas-vindas@exemplo.com", "Boas-vindas ao Nivelo")
+    assert msg["Subject"] == "Boas-vindas ao Nivelo"
+    assert "Ana Reformas" in msg["Text"] and "http://nivelo.test" in msg["Text"]

@@ -58,11 +58,8 @@ def avisar_inadimplencia(payload: AvisoDeInadimplenciaIn, db: Session = Depends(
     for vinculo, usuario in identidade_repo.equipe(db, payload.empresa_id):
         if vinculo.papel != "dono":
             continue
-        try:
-            send_aviso_de_inadimplencia_email(usuario.email, vinculo.empresa.nome)
+        if send_aviso_de_inadimplencia_email(usuario.email, vinculo.empresa.nome, empresa_id=str(payload.empresa_id)):
             enviados += 1
-        except Exception:
-            logger.exception("aviso de inadimplência não enviado ao usuario_id=%s", usuario.id)
     return AvisoDeInadimplenciaOut(enviados=enviados)
 
 
