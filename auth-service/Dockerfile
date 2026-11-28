@@ -4,7 +4,7 @@ WORKDIR /app
 
 # Dependências do sistema
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc libmariadb-dev \
+    gcc \
     && rm -rf /var/lib/apt/lists/*
 
 # Instala dependências Python

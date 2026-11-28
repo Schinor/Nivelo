@@ -7,7 +7,10 @@ services:
       # Se a porta 8000 já estiver em uso por outro aluno, troque a porta da esquerda (ex: 8050:8000)
       - "${PORT:-8000}:8000"
     environment:
+      # PostgreSQL, uma role por papel (ADR 016): requisições, sessões sem tenant e migrações
       - DATABASE_URL=${DATABASE_URL}
+      - DATABASE_URL_SISTEMA=${DATABASE_URL_SISTEMA}
+      - MIGRACAO_DATABASE_URL=${MIGRACAO_DATABASE_URL}
       - SECRET_KEY=${SECRET_KEY}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
@@ -66,7 +69,9 @@ services:
     expose:
       - "8001"
     environment:
-      - DATABASE_URL=${DATABASE_URL}
+      # Role nivelo_auth, só o schema auth (ADR 016)
+      - DATABASE_URL=${AUTH_DATABASE_URL}
+      - MIGRACAO_DATABASE_URL=${MIGRACAO_DATABASE_URL}
       - SECRET_KEY=${SECRET_KEY}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}

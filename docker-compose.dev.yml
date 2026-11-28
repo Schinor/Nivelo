@@ -22,7 +22,10 @@ services:
     ports:
       - "${PORT:-8000}:8000"
     environment:
-      - DATABASE_URL=${DATABASE_URL}
+      # PostgreSQL do próprio compose, uma role por papel (ADR 016)
+      - DATABASE_URL=postgresql+psycopg://nivelo_api:${NIVELO_API_SENHA:?defina NIVELO_API_SENHA}@postgres:5432/nivelo
+      - DATABASE_URL_SISTEMA=postgresql+psycopg://nivelo_api_sistema:${NIVELO_API_SISTEMA_SENHA:?defina NIVELO_API_SISTEMA_SENHA}@postgres:5432/nivelo
+      - MIGRACAO_DATABASE_URL=postgresql+psycopg://nivelo_migracao:${NIVELO_MIGRACAO_SENHA:?defina NIVELO_MIGRACAO_SENHA}@postgres:5432/nivelo
       - SECRET_KEY=${SECRET_KEY}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
@@ -75,7 +78,8 @@ services:
     expose:
       - "8001"
     environment:
-      - DATABASE_URL=${DATABASE_URL}
+      - DATABASE_URL=postgresql+psycopg://nivelo_auth:${NIVELO_AUTH_SENHA:?defina NIVELO_AUTH_SENHA}@postgres:5432/nivelo
+      - MIGRACAO_DATABASE_URL=postgresql+psycopg://nivelo_migracao:${NIVELO_MIGRACAO_SENHA:?defina NIVELO_MIGRACAO_SENHA}@postgres:5432/nivelo
       - SECRET_KEY=${SECRET_KEY}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
@@ -100,6 +104,8 @@ services:
       - ADMIN_EMAIL=${ADMIN_EMAIL:-}
       - ADMIN_SENHA_INICIAL=${ADMIN_SENHA_INICIAL:-}
     depends_on:
+      postgres:
+        condition: service_healthy
       mailpit:
         condition: service_healthy
     healthcheck:
@@ -176,6 +182,32 @@ services:
       timeout: 5s
       retries: 6
       start_period: 10s
+    networks:
+      - nivelo-network-dev
+    restart: unless-stopped
+
+  # PostgreSQL 16 (ADR 016). Sem porta publicada: os serviços chegam pela rede interna.
+  # No primeiro boot, db/postgres/ cria as roles, os schemas e as senhas (variáveis NIVELO_*_SENHA).
+  # Para inspecionar: docker compose -f docker-compose.dev.yml exec postgres psql -U postgres nivelo
+  postgres:
+    image: postgres:16
+    container_name: nivelo-postgres-dev
+    environment:
+      - POSTGRES_DB=nivelo
+      - POSTGRES_PASSWORD=${POSTGRES_SENHA:?defina POSTGRES_SENHA}
+      - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256
+      - NIVELO_MIGRACAO_SENHA=${NIVELO_MIGRACAO_SENHA}
+      - NIVELO_API_SENHA=${NIVELO_API_SENHA}
+      - NIVELO_API_SISTEMA_SENHA=${NIVELO_API_SISTEMA_SENHA}
+      - NIVELO_AUTH_SENHA=${NIVELO_AUTH_SENHA}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nivelo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     networks:
       - nivelo-network-dev
     restart: unless-stopped
@@ -257,6 +289,7 @@ networks:
     driver: bridge
 
 volumes:
+  postgres-data:
   redis-data:
   grafana-data:
   garage-meta:

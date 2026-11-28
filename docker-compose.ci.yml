@@ -1,15 +1,36 @@
 # docker-compose.ci.yml — stack descartável usada pelo pipeline (GitHub Actions).
-# Sobe tudo do zero, sem depender de nenhum serviço externo: o banco de produção (MySQL) é
-# hospedado na infra, então aqui cada serviço usa um SQLite descartável dentro do container.
+# Sobe tudo do zero, sem depender de nenhum serviço externo, com um PostgreSQL 16 descartável
+# iniciado como o da produção (db/postgres: roles, schemas e RLS; ADR 016).
 # Os valores CI_* são gerados em tempo de execução pelo workflow; nada aqui é segredo real.
 #
 # Uso local:
 #   export CI_SECRET_KEY=y CI_LOG_TOKEN=z CI_GARAGE_RPC_SECRET=$(openssl rand -hex 32) \
-#          CI_STORAGE_ACCESS_KEY=GK$(openssl rand -hex 16) CI_STORAGE_SECRET_KEY=$(openssl rand -hex 32)
+#          CI_STORAGE_ACCESS_KEY=GK$(openssl rand -hex 16) CI_STORAGE_SECRET_KEY=$(openssl rand -hex 32) \
+#          CI_POSTGRES_SENHA=$(openssl rand -hex 16)
 #   docker compose -f docker-compose.ci.yml up -d --build --wait
 #   docker compose -f docker-compose.ci.yml down -v
 
+x-banco: &banco
+  MIGRACAO_DATABASE_URL: postgresql+psycopg://nivelo_migracao:${CI_POSTGRES_SENHA}@postgres:5432/nivelo
+
 services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: nivelo
+      POSTGRES_PASSWORD: ${CI_POSTGRES_SENHA}
+      NIVELO_MIGRACAO_SENHA: ${CI_POSTGRES_SENHA}
+      NIVELO_API_SENHA: ${CI_POSTGRES_SENHA}
+      NIVELO_API_SISTEMA_SENHA: ${CI_POSTGRES_SENHA}
+      NIVELO_AUTH_SENHA: ${CI_POSTGRES_SENHA}
+    volumes:
+      - ./db/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nivelo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   redis:
     image: redis:7-alpine
     healthcheck:
@@ -47,7 +68,8 @@ services:
   auth-service:
     build: ./auth-service
     environment:
-      DATABASE_URL: sqlite:////tmp/auth.db
+      <<: *banco
+      DATABASE_URL: postgresql+psycopg://nivelo_auth:${CI_POSTGRES_SENHA}@postgres:5432/nivelo
       SECRET_KEY: ${CI_SECRET_KEY}
       ALGORITHM: HS256
       PORT: "8001"
@@ -57,6 +79,8 @@ services:
       EMAIL_FROM: nao-responda@nivelo.test
       CATALOGO_URL: http://localhost:8000
     depends_on:
+      postgres:
+        condition: service_healthy
       mailpit:
         condition: service_healthy
     healthcheck:
@@ -87,7 +111,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: sqlite:////tmp/api.db
+      <<: *banco
+      DATABASE_URL: postgresql+psycopg://nivelo_api:${CI_POSTGRES_SENHA}@postgres:5432/nivelo
+      DATABASE_URL_SISTEMA: postgresql+psycopg://nivelo_api_sistema:${CI_POSTGRES_SENHA}@postgres:5432/nivelo
       SECRET_KEY: ${CI_SECRET_KEY}
       ALGORITHM: HS256
       PORT: "8000"
