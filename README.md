@@ -187,6 +187,7 @@ Decisões principais: [contextos](docs/adr/001-contextos-delimitados.md), [hexag
 | Documento | Para quê |
 |---|---|
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Deploy (a versão da stack do professor está no commit `bcbb117`; a da VPS vem na Fase 15) |
+| [`docs/EMAIL.md`](docs/EMAIL.md) | E-mail: Brevo em produção, SPF/DKIM/DMARC, templates e consentimento |
 | [`docs/STRIPE.md`](docs/STRIPE.md) | Configuração da assinatura, teste com cartões e diagnóstico de erros |
 | [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) | Linguagem do domínio |
 | [`db/README.md`](db/README.md) | Migrações e SQL exportado |
