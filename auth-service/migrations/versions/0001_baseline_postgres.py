@@ -4,7 +4,7 @@ Revision ID: 0001_baseline_postgres
 Revises:
 Create Date: 2026-11-30 09:00:00.000000
 
-Reproduz o esquema que as revisões 001 a 008 deixavam no MariaDB (o histórico fica no git),
+Reproduz o esquema que as revisões 001 a 008 deixavam no banco anterior (o histórico fica no git),
 com os tipos do ADR 016: UUID nativo, TIMESTAMPTZ, VARCHAR com CHECK no lugar de ENUM e o
 e-mail único sem distinguir maiúsculas (`lower(email)`). A produção começa limpa (Fase 15).
 

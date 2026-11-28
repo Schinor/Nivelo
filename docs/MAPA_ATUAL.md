@@ -8,7 +8,7 @@
 | Pergunta | Resposta |
 |---|---|
 | **(a)** O serviço `catalogo` pode virar `api` sem quebrar labels, proxy ou variáveis da stack? | **Sim. Confirmado em 02/11:** o túnel do `lapps.studio` aponta para a **porta publicada no host** (`${PORT}`), não para o nome do container. O compose não tem `labels`. O nome `catalogo` só aparece em `prometheus/prometheus.yml` (alvo `catalogo:8000`), no `depends_on` do Prometheus e no `--forward-to` da Stripe CLI no `docker-compose.dev.yml`; os três mudam junto. O `container_name` também pode mudar. As variáveis da stack não dependem do nome do serviço. |
-| **(b)** MariaDB ou MySQL, e qual versão? | **MariaDB 11.8.8**, compartilhado e fora da stack (confirmado em 02/11 com `SELECT VERSION()`). Tem o tipo `UUID` nativo (desde a 10.7), que os IDs de domínio vão usar na Fase 2. `JSON` é alias de `LONGTEXT` com `CHECK (JSON_VALID(...))`; `SELECT ... FOR UPDATE` e `INSERT IGNORE` funcionam. |
+| **(b)** Qual banco, e qual versão? | **O banco 11.8.8 da stack do professor**, compartilhado e fora da stack (confirmado em 02/11 com `SELECT VERSION()`). Tem o tipo `UUID` nativo (desde a 10.7), que os IDs de domínio vão usar na Fase 2. `JSON` é alias de `LONGTEXT` com `CHECK (JSON_VALID(...))`; `SELECT ... FOR UPDATE` e o insert que ignora duplicados funcionam. Substituído pelo PostgreSQL 16 na Fase 14 (ADR 016). |
 | **(c)** Storage em uso | **Garage v2.3.0** (`dxflrs/garage`), nó único (`--single-node --default-bucket`), API S3 na porta interna 3900, bucket `catalogo-avatares` (`STORAGE_BUCKET`). O navegador acessa pela ponte `/storage/*` do catálogo. Não há MinIO. |
 | **(d)** Como o Stripe está hoje | Ver §7. Resumo: **quem fala com o Stripe é o `catalogo`** (checkout e webhook em `POST /webhooks/stripe`); **quem grava o status é o `auth-service`** (`POST /internal/premium/eventos`, colunas `premium` em `usuarios`, tabela `stripe_eventos_processados`). Fica intocado até a Fase 9. |
 
@@ -61,7 +61,7 @@ Novas, a entrar no `.env.example` (só o nome) nas fases seguintes: `ADMIN_EMAIL
 
 ## 4. Banco: tabelas e migrações
 
-Todas no mesmo MariaDB. **IDs são `INT AUTO_INCREMENT`** (o roteiro pede UUID nos recursos de domínio).
+Todas no mesmo banco da stack do professor. **IDs são `INT AUTO_INCREMENT`** (o roteiro pede UUID nos recursos de domínio).
 
 | Tabela | Dono | Colunas principais |
 |---|---|---|

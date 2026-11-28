@@ -70,7 +70,7 @@ def _ocorrencias(d: DiarioDeObra) -> dict[OcorrenciaId, Ocorrencia]:
 
 def _e_duplicado(erro: IntegrityError) -> bool:
     texto = str(erro.orig)
-    # MariaDB cita o nome do índice; o SQLite, as colunas
+    # O PostgreSQL cita o nome da constraint; o SQLite, as colunas
     return UNICO_POR_DIA in texto or "diarios.obra_id, diarios.data" in texto
 
 

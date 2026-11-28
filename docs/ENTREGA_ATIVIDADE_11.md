@@ -27,7 +27,7 @@ Com o Stripe simulado e a assinatura real do webhook, no CI:
 
 | Regra | Onde |
 |---|---|
-| Limites do Free, 402 e corrida de duas requisições | `tests/unit/test_planos.py`, `tests/test_obras_crud_api.py`, `tests/test_convites_api.py`, `tests/test_concorrencia_mariadb.py` |
+| Limites do Free, 402 e corrida de duas requisições | `tests/unit/test_planos.py`, `tests/test_obras_crud_api.py`, `tests/test_convites_api.py`, `tests/test_concorrencia_postgres.py` |
 | Webhook: assinatura inválida 400, repetido com um efeito só, os 4 eventos | `tests/test_assinaturas_stripe.py` |
 | MRR sobe para R$ 29,90 e volta a R$ 0,00 no painel | `test_painel_admin_mostra_o_mrr_ao_assinar_e_zera_ao_cancelar` |
 | Só o admin vê o painel | `tests/test_admin_api.py` |

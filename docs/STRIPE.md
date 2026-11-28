@@ -57,8 +57,9 @@ Depois de criar, copie o **Signing secret** do destino.
 A variável antiga `STRIPE_PRICE_ID` não é mais usada e pode sair da stack. Sem qualquer uma das quatro
 variáveis `STRIPE_*`, o checkout e o webhook respondem 503.
 
-Antes do **Pull and redeploy**, faça o dump do banco (`docs/DEPLOY.md`, passo 0): a migração
-`008_remove_premium` apaga as colunas e a tabela do premium antigo.
+Na stack do professor, antes do **Pull and redeploy**, o dump do banco era o passo 0 do deploy
+(`git show bcbb117:docs/DEPLOY.md`): a migração `008_remove_premium` apagava as colunas e a tabela do
+premium antigo. Desde a Fase 14 o esquema nasce da baseline do PostgreSQL (ADR 016).
 
 ## 5. Teste
 

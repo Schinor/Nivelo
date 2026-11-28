@@ -4,7 +4,7 @@ Revision ID: 0001_baseline_postgres
 Revises:
 Create Date: 2026-11-30 09:00:00.000000
 
-Reproduz o esquema que as revisões api_001 a api_004 deixavam no MariaDB (o histórico fica
+Reproduz o esquema que as revisões api_001 a api_004 deixavam no banco anterior (o histórico fica
 no git), com os tipos do ADR 016: UUID nativo, JSONB, TIMESTAMPTZ e VARCHAR com CHECK no
 lugar de ENUM. As decisões do ADR 010 continuam: `empresa_id` em toda tabela de domínio, FK
 composta `(empresa_id, id)` para o pai, sem FK para o auth-service e soft delete na obra.

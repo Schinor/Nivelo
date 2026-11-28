@@ -110,7 +110,7 @@ A assinatura pertence à **empresa** (o tenant). Quem assina é o usuário com p
 | Swagger / OpenAPI | API de obras e diários documentada |
 | CI/CD (GitHub Actions → GHCR) | Mantido: build e deploy a cada push |
 | Observabilidade (Prometheus/Grafana) | Mantida, mais métricas de negócio: diários por dia, assinantes, MRR |
-| Portainer, MariaDB, Redis, Garage, subdomínio | Mesma stack e mesmo subdomínio; a troca para este repositório é a Atividade 10 |
+| Portainer, banco, Redis, Garage, subdomínio | Mesma stack e mesmo subdomínio; a troca para este repositório é a Atividade 10 |
 
 ## 9. Papéis e permissões
 
@@ -149,7 +149,7 @@ flowchart LR
     nav["Navegador ou celular"]
     stripe["Stripe (modo de teste)"]
     cf["Cloudflare Tunnel<br/>subdomínio público"]
-    db[("MariaDB compartilhado<br/>fora da stack")]
+    db[("PostgreSQL 16<br/>schemas auth e api, RLS")]
     mail["SMTP (relay do Brevo)"]
 
     subgraph stack["Stack no Portainer: rede interna"]
@@ -186,7 +186,7 @@ Decisões principais: [contextos](docs/adr/001-contextos-delimitados.md), [hexag
 
 | Documento | Para quê |
 |---|---|
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Deploy no Portainer, backup e caminho de volta |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Deploy (a versão da stack do professor está no commit `bcbb117`; a da VPS vem na Fase 15) |
 | [`docs/STRIPE.md`](docs/STRIPE.md) | Configuração da assinatura, teste com cartões e diagnóstico de erros |
 | [`docs/GLOSSARIO.md`](docs/GLOSSARIO.md) | Linguagem do domínio |
 | [`db/README.md`](db/README.md) | Migrações e SQL exportado |
