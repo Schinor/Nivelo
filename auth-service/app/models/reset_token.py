@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import CHAR, Boolean, DateTime, ForeignKey, Index, Integer, UniqueConstraint
+from sqlalchemy import CHAR, Boolean, ForeignKey, Index, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.core.tipos import MomentoUTC
 
 
 class ResetToken(Base):
@@ -20,8 +21,8 @@ class ResetToken(Base):
     usuario_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("usuarios.id", name="fk_reset_tokens_usuario", ondelete="CASCADE"), nullable=False
     )
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
-    expira_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, default=lambda: datetime.now(UTC))
+    expira_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False)
     usado: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     usuario = relationship("Usuario", back_populates="reset_tokens")

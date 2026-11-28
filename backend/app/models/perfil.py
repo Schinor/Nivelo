@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Integer, String, func
+from sqlalchemy import Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.shared.infrastructure.tipos import MomentoUTC
 
 
 class Perfil(Base):
@@ -23,7 +24,7 @@ class Perfil(Base):
     # Tamanho em bytes, usado no cálculo da expiração da URL assinada
     foto_bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     atualizado_em: Mapped[datetime] = mapped_column(
-        DateTime,
+        MomentoUTC(),
         default=lambda: datetime.now(UTC),
         onupdate=func.now(),
     )

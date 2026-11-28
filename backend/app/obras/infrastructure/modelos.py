@@ -10,11 +10,8 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     CHAR,
-    JSON,
     Boolean,
     Date,
-    DateTime,
-    Enum,
     ForeignKeyConstraint,
     Integer,
     Numeric,
@@ -28,7 +25,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 from app.shared.domain.ids import uuid7
 from app.shared.infrastructure.tenancy import TemEmpresa
-from app.shared.infrastructure.tipos import UUIDNativo
+from app.shared.infrastructure.tipos import MomentoUTC, UUIDNativo, escolha, jsonb
 
 
 class ObraModel(TemEmpresa, Base):
@@ -46,13 +43,13 @@ class ObraModel(TemEmpresa, Base):
     data_inicio: Mapped[date] = mapped_column(Date, nullable=False)
     previsao_termino: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(
-        Enum("ativa", "pausada", "concluida", name="status_obra"), nullable=False, default="ativa"
+        escolha("ativa", "pausada", "concluida", name="status_obra"), nullable=False, default="ativa"
     )
     versao: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    removida_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    removida_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
     criado_por: Mapped[int] = mapped_column(Integer, nullable=False)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
-    atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
 
 
 class ObraMembroModel(TemEmpresa, Base):
@@ -68,8 +65,8 @@ class ObraMembroModel(TemEmpresa, Base):
 
     obra_id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True)
     usuario_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    papel: Mapped[str] = mapped_column(Enum("encarregado", "cliente", name="papel_membro"), nullable=False)
-    adicionado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    papel: Mapped[str] = mapped_column(escolha("encarregado", "cliente", name="papel_membro"), nullable=False)
+    adicionado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
 
 
 class DiarioModel(TemEmpresa, Base):
@@ -86,19 +83,19 @@ class DiarioModel(TemEmpresa, Base):
     clima_manha: Mapped[str | None] = mapped_column(String(20), nullable=True)
     clima_tarde: Mapped[str | None] = mapped_column(String(20), nullable=True)
     condicao: Mapped[str] = mapped_column(
-        Enum("praticavel", "impraticavel", name="condicao_trabalho"), nullable=False, default="praticavel"
+        escolha("praticavel", "impraticavel", name="condicao_trabalho"), nullable=False, default="praticavel"
     )
     atividades: Mapped[str | None] = mapped_column(Text, nullable=True)
     efetivo: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     observacoes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
-        Enum("rascunho", "publicado", name="status_diario"), nullable=False, default="rascunho"
+        escolha("rascunho", "publicado", name="status_diario"), nullable=False, default="rascunho"
     )
     autor_id: Mapped[int] = mapped_column(Integer, nullable=False)
     versao: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    publicado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
-    atualizado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    publicado_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
 
 
 def _fk_do_diario(nome: str, ondelete: str | None = None) -> ForeignKeyConstraint:
@@ -114,12 +111,12 @@ class OcorrenciaModel(TemEmpresa, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True)
     diario_id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), nullable=False)
     tipo: Mapped[str] = mapped_column(
-        Enum("chuva", "falta_de_material", "pedido_do_cliente", "acidente", "outro", name="tipo_ocorrencia"),
+        escolha("chuva", "falta_de_material", "pedido_do_cliente", "acidente", "outro", name="tipo_ocorrencia"),
         nullable=False,
     )
     descricao: Mapped[str] = mapped_column(Text, nullable=False)
     impacto_prazo_dias: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
 
 
 class DiarioFotoModel(TemEmpresa, Base):
@@ -136,7 +133,7 @@ class DiarioFotoModel(TemEmpresa, Base):
     tamanho_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     legenda: Mapped[str | None] = mapped_column(String(280), nullable=True)
     enviado_por: Mapped[int] = mapped_column(Integer, nullable=False)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
     apos_publicacao: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
@@ -147,10 +144,10 @@ class DiarioRevisaoModel(TemEmpresa, Base):
     id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True)
     diario_id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), nullable=False)
     versao_anterior: Mapped[int] = mapped_column(Integer, nullable=False)
-    snapshot: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    snapshot: Mapped[dict[str, object]] = mapped_column(jsonb(), nullable=False)
     motivo: Mapped[str] = mapped_column(String(500), nullable=False)
     autor_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
 
 
 class ComentarioModel(TemEmpresa, Base):
@@ -161,4 +158,4 @@ class ComentarioModel(TemEmpresa, Base):
     diario_id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), nullable=False)
     autor_id: Mapped[int] = mapped_column(Integer, nullable=False)
     texto: Mapped[str] = mapped_column(Text, nullable=False)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())

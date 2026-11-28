@@ -11,8 +11,14 @@ import app.models  # noqa: F401
 from app.core.config import settings
 from app.core.database import Base
 
+# No PostgreSQL cada serviço tem o seu schema (ADR 016); a tabela de versão fica nele também
+SCHEMA = "auth"
+
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# As migrações rodam com a role dona das tabelas (nivelo_migracao); a aplicação, com a nivelo_auth
+# O configparser do Alembic interpreta "%": uma senha ou opção com "%" precisa ir escapada
+URL = os.environ.get("MIGRACAO_DATABASE_URL") or settings.DATABASE_URL
+config.set_main_option("sqlalchemy.url", URL.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -22,13 +28,17 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
+    no_postgres = (url or "").startswith("postgresql")
     context.configure(
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        version_table_schema=SCHEMA if no_postgres else None,
     )
     with context.begin_transaction():
+        if no_postgres:
+            context.execute(f"SET search_path TO {SCHEMA}")
         context.run_migrations()
 
 
@@ -39,8 +49,15 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        no_postgres = connection.dialect.name == "postgresql"
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            version_table_schema=SCHEMA if no_postgres else None,
+        )
         with context.begin_transaction():
+            if no_postgres:
+                context.execute(f"SET search_path TO {SCHEMA}")
             context.run_migrations()
 
 

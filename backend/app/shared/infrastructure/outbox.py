@@ -26,12 +26,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Integer, String, or_, select
+from sqlalchemy import Integer, String, or_, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.core.database import Base
 from app.shared.domain.eventos import EventoDeNegocio
-from app.shared.infrastructure.tipos import UUIDNativo
+from app.shared.infrastructure.tipos import MomentoUTC, UUIDNativo, jsonb
 
 logger = logging.getLogger("nivelo.api.outbox")
 
@@ -56,11 +56,11 @@ class OutboxModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True)
     tipo: Mapped[str] = mapped_column(String(100), nullable=False)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    ocorrido_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    publicado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(jsonb(), nullable=False)
+    ocorrido_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False)
+    publicado_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
     tentativas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    proxima_tentativa_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    proxima_tentativa_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
     ultimo_erro: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 

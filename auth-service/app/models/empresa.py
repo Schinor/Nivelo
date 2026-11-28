@@ -3,12 +3,12 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, UniqueConstraint, true
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.core.ids import uuid7
-from app.core.tipos import UUIDNativo
+from app.core.tipos import MomentoUTC, UUIDNativo, escolha
 
 PAPEIS_DE_NEGOCIO = ("dono", "encarregado", "cliente")
 
@@ -23,9 +23,9 @@ class Empresa(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True, default=uuid7)
     nome: Mapped[str] = mapped_column(String(160), nullable=False)
-    tipo_pessoa: Mapped[str] = mapped_column(Enum("PF", "PJ", name="tipo_pessoa"), nullable=False)
+    tipo_pessoa: Mapped[str] = mapped_column(escolha("PF", "PJ", name="tipo_pessoa"), nullable=False)
     documento: Mapped[str | None] = mapped_column(String(18), nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_agora)
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, default=_agora)
 
 
 class Vinculo(Base):
@@ -37,8 +37,8 @@ class Vinculo(Base):
     empresa_id: Mapped[uuid.UUID] = mapped_column(
         UUIDNativo(), ForeignKey("empresas.id", name="fk_vinculos_empresa", ondelete="CASCADE"), primary_key=True
     )
-    papel: Mapped[str] = mapped_column(Enum(*PAPEIS_DE_NEGOCIO, name="papel_vinculo"), nullable=False)
+    papel: Mapped[str] = mapped_column(escolha(*PAPEIS_DE_NEGOCIO, name="papel_vinculo"), nullable=False)
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
-    criado_em: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_agora)
+    criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, default=_agora)
 
     empresa: Mapped[Empresa] = relationship(lazy="joined")
