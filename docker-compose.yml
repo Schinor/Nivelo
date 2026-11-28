@@ -1,48 +1,94 @@
+# docker-compose.yml — produção na VPS própria (ADR 017).
+#
+# Fica em /opt/nivelo no servidor, junto com o .env (fora do git), caddy/Caddyfile, db/postgres e
+# certs/ (certificado de origem da Cloudflare). O deploy pelo GitHub Actions copia os arquivos e roda:
+#   IMAGE_TAG=sha-<commit> docker compose pull && IMAGE_TAG=sha-<commit> docker compose up -d
+#
+# Regras (ADR 017):
+# - só o Caddy publica portas (80 e 443). O Docker escreve regras de iptables que passam por cima do
+#   ufw: qualquer porta em "ports:" fica aberta para a internet. Não acrescente outra;
+# - todo container tem mem_limit, healthcheck, restart e rotação de log;
+# - acesso administrativo ao banco só por túnel SSH (docs/SERVIDOR.md).
+
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-servico: &servico
+  restart: unless-stopped
+  logging: *log
+  networks:
+    - interna
+
 services:
-  api:
-    image: ghcr.io/schinor/nivelo-api:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    container_name: nivelo-api-schinor
+  caddy:
+    <<: *servico
+    image: caddy:2.10.2-alpine
+    mem_limit: 128m
     ports:
-      # Se a porta 8000 já estiver em uso por outro aluno, troque a porta da esquerda (ex: 8050:8000)
-      - "${PORT:-8000}:8000"
+      - "80:80"
+      - "443:443"
+    environment:
+      - NIVELO_DOMINIO=${NIVELO_DOMINIO:?defina NIVELO_DOMINIO}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/etc/caddy/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  api:
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-api:${IMAGE_TAG:?defina IMAGE_TAG (sha-<commit>)}
+    mem_limit: 512m
     environment:
       # PostgreSQL, uma role por papel (ADR 016): requisições, sessões sem tenant e migrações
-      - DATABASE_URL=${DATABASE_URL}
-      - DATABASE_URL_SISTEMA=${DATABASE_URL_SISTEMA}
-      - MIGRACAO_DATABASE_URL=${MIGRACAO_DATABASE_URL}
-      - SECRET_KEY=${SECRET_KEY}
+      - DATABASE_URL=postgresql+psycopg://nivelo_api:${NIVELO_API_SENHA:?}@postgres:5432/nivelo
+      - DATABASE_URL_SISTEMA=postgresql+psycopg://nivelo_api_sistema:${NIVELO_API_SISTEMA_SENHA:?}@postgres:5432/nivelo
+      - MIGRACAO_DATABASE_URL=postgresql+psycopg://nivelo_migracao:${NIVELO_MIGRACAO_SENHA:?}@postgres:5432/nivelo
+      - SECRET_KEY=${SECRET_KEY:?}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
       - PORT=8000
-      - AUTH_SERVICE_URL=http://auth-service-schinor:8001
+      # Só o Caddy chega na API (sem porta publicada): o X-Forwarded-For dele é confiável
+      - FORWARDED_ALLOW_IPS=*
+      - AUTH_SERVICE_URL=http://auth-service:8001
       - LOG_SERVICE_URL=http://log-service:8002
-      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN}
+      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN:?}
       - GRAFANA_INTERNAL_URL=http://grafana:3000
       - PROMETHEUS_INTERNAL_URL=http://prometheus:9090
-      - PROMETHEUS_PROXY_PASSWORD=${PROMETHEUS_PROXY_PASSWORD}
+      - PROMETHEUS_PROXY_PASSWORD=${PROMETHEUS_PROXY_PASSWORD:?}
       - STORAGE_ENDPOINT=http://garage:3900
       - STORAGE_REGION=garage
-      - STORAGE_BUCKET=${STORAGE_BUCKET:-catalogo-avatares}
-      - STORAGE_ACCESS_KEY=${STORAGE_ACCESS_KEY}
-      - STORAGE_SECRET_KEY=${STORAGE_SECRET_KEY}
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-nivelo}
+      - STORAGE_ACCESS_KEY=${STORAGE_ACCESS_KEY:?}
+      - STORAGE_SECRET_KEY=${STORAGE_SECRET_KEY:?}
       - STORAGE_BANDA_MINIMA_KBPS=${STORAGE_BANDA_MINIMA_KBPS:-256}
       - STORAGE_MARGEM_USO_SEGUNDOS=${STORAGE_MARGEM_USO_SEGUNDOS:-600}
       - STORAGE_EXPIRACAO_MAX_SEGUNDOS=${STORAGE_EXPIRACAO_MAX_SEGUNDOS:-3600}
       - PERFIL_FOTO_MAX_BYTES=${PERFIL_FOTO_MAX_BYTES:-2097152}
-      # Plano Premium (Stripe em modo de teste). Sem as chaves, checkout/webhook respondem 503.
+      # Stripe (modo de teste até a Fase 19). Sem as chaves, checkout e webhook respondem 503.
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
-      # Preços dos planos pagos (Fase 9); vazios até lá
       - STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}
       - STRIPE_PRICE_CONSTRUTORA=${STRIPE_PRICE_CONSTRUTORA:-}
-      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:8000}
-      - AUTH_INTERNAL_TOKEN=${AUTH_INTERNAL_TOKEN:-}
-      # Dados de desenvolvimento (db/900_seed_dev.sql). Nunca true em produção.
-      - SEED=${SEED:-false}
+      - FRONTEND_URL=https://${NIVELO_DOMINIO:?}
+      - AUTH_INTERNAL_TOKEN=${AUTH_INTERNAL_TOKEN:?}
       # Com production, o seed se recusa a rodar e o boot falha
-      - APP_ENV=${APP_ENV:-production}
+      - SEED=false
+      - APP_ENV=production
     depends_on:
+      postgres:
+        condition: service_healthy
       auth-service:
         condition: service_healthy
       log-service:
@@ -54,68 +100,79 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 15s
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
-    networks:
-      - nivelo-network
-    restart: unless-stopped
+      start_period: 30s
 
   auth-service:
-    image: ghcr.io/schinor/nivelo-auth-service:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    container_name: auth-service-schinor
-    expose:
-      - "8001"
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-auth-service:${IMAGE_TAG:?}
+    mem_limit: 256m
     environment:
       # Role nivelo_auth, só o schema auth (ADR 016)
-      - DATABASE_URL=${AUTH_DATABASE_URL}
-      - MIGRACAO_DATABASE_URL=${MIGRACAO_DATABASE_URL}
-      - SECRET_KEY=${SECRET_KEY}
+      - DATABASE_URL=postgresql+psycopg://nivelo_auth:${NIVELO_AUTH_SENHA:?}@postgres:5432/nivelo
+      - MIGRACAO_DATABASE_URL=postgresql+psycopg://nivelo_migracao:${NIVELO_MIGRACAO_SENHA:?}@postgres:5432/nivelo
+      - SECRET_KEY=${SECRET_KEY:?}
       - ALGORITHM=${ALGORITHM:-HS256}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES:-120}
       - PORT=8001
+      # E-mail (ADR 014): relay SMTP configurado só por variáveis
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USERNAME=${SMTP_USERNAME:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
       - SMTP_STARTTLS=${SMTP_STARTTLS:-true}
-      - EMAIL_FROM=${EMAIL_FROM:-nao-responda@nivelo.app}
+      - EMAIL_FROM=${EMAIL_FROM:-nao-responda@${NIVELO_DOMINIO}}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Nivelo}
-      - CATALOGO_URL=${CATALOGO_URL:-http://localhost:8000}
+      - EMAIL_LOG_LINK_WITHOUT_SMTP=false
+      # URL pública dos links dos e-mails
+      - APP_BASE_URL=https://${NIVELO_DOMINIO:?}
+      - CATALOGO_URL=https://${NIVELO_DOMINIO:?}
       - RESET_TOKEN_EXPIRE_MINUTES=${RESET_TOKEN_EXPIRE_MINUTES:-30}
       - RESET_REQUEST_LIMIT=${RESET_REQUEST_LIMIT:-3}
       - RESET_REQUEST_WINDOW_MINUTES=${RESET_REQUEST_WINDOW_MINUTES:-15}
-      - EMAIL_LOG_LINK_WITHOUT_SMTP=${EMAIL_LOG_LINK_WITHOUT_SMTP:-false}
-      - AUTH_INTERNAL_TOKEN=${AUTH_INTERNAL_TOKEN:-}
+      - AUTH_INTERNAL_TOKEN=${AUTH_INTERNAL_TOKEN:?}
       # Admin da plataforma, criado no primeiro boot (nunca pelo cadastro público)
-      # URL pública usada nos links dos e-mails (convite); vazio = usa CATALOGO_URL
-      - APP_BASE_URL=${APP_BASE_URL:-}
       - ADMIN_EMAIL=${ADMIN_EMAIL:-}
       - ADMIN_SENHA_INICIAL=${ADMIN_SENHA_INICIAL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 3
-      start_period: 15s
-    dns:
-      - 8.8.8.8
-      - 1.1.1.1
-    networks:
-      - nivelo-network
-    restart: unless-stopped
+      start_period: 30s
+
+  postgres:
+    <<: *servico
+    image: postgres:16.15
+    mem_limit: 512m
+    # Sem "ports:": acesso administrativo por túnel SSH (docs/SERVIDOR.md)
+    environment:
+      - POSTGRES_DB=nivelo
+      - POSTGRES_PASSWORD=${POSTGRES_SENHA:?}
+      - POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256
+      - NIVELO_MIGRACAO_SENHA=${NIVELO_MIGRACAO_SENHA:?}
+      - NIVELO_API_SENHA=${NIVELO_API_SENHA:?}
+      - NIVELO_API_SISTEMA_SENHA=${NIVELO_API_SISTEMA_SENHA:?}
+      - NIVELO_AUTH_SENHA=${NIVELO_AUTH_SENHA:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Roles, schemas e senhas no primeiro boot (ADR 016)
+      - ./db/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nivelo"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   log-service:
-    image: ghcr.io/schinor/nivelo-log-service:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    container_name: log-service-schinor
-    expose:
-      - "8002"                # Sem "ports:" — não é publicado no host
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-log-service:${IMAGE_TAG:?}
+    mem_limit: 192m
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN}
+      - LOG_INTERNAL_TOKEN=${LOG_INTERNAL_TOKEN:?}
       - PORT=8002
     depends_on:
       redis:
@@ -126,15 +183,13 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
-    networks:
-      - nivelo-network
-    restart: unless-stopped
 
   redis:
+    <<: *servico
     image: redis:7-alpine
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    command: ["redis-server", "--appendonly", "yes"]
-    # Sem "ports:" — só o log-service acessa o Redis, pela rede interna
+    mem_limit: 128m
+    # Teto abaixo do mem_limit: o Redis recusa escrita em vez de o container morrer por memória
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis-data:/data
     healthcheck:
@@ -142,114 +197,83 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
-    networks:
-      - nivelo-network
-    restart: unless-stopped
 
   garage:
-    image: ghcr.io/schinor/nivelo-garage:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    container_name: garage-schinor
-    # --single-node: layout de 1 nó automático
-    # --default-bucket: cria chave de acesso + bucket a partir das variáveis (idempotente no restart)
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-garage:${IMAGE_TAG:?}
+    mem_limit: 256m
+    # --single-node: layout de 1 nó; --default-bucket: chave e bucket a partir das variáveis (idempotente)
     command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
-      - GARAGE_RPC_SECRET=${GARAGE_RPC_SECRET}
-      - GARAGE_DEFAULT_ACCESS_KEY=${STORAGE_ACCESS_KEY}
-      - GARAGE_DEFAULT_SECRET_KEY=${STORAGE_SECRET_KEY}
-      - GARAGE_DEFAULT_BUCKET=${STORAGE_BUCKET:-catalogo-avatares}
-    # garage.toml vem embutido na imagem (garage/Dockerfile), igual ao prometheus.yml
+      - GARAGE_RPC_SECRET=${GARAGE_RPC_SECRET:?}
+      - GARAGE_DEFAULT_ACCESS_KEY=${STORAGE_ACCESS_KEY:?}
+      - GARAGE_DEFAULT_SECRET_KEY=${STORAGE_SECRET_KEY:?}
+      - GARAGE_DEFAULT_BUCKET=${STORAGE_BUCKET:-nivelo}
     volumes:
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
-    expose:
-      - "3900"            # Sem "ports:" — só a rede interna enxerga (acesso do navegador via /storage na api)
     healthcheck:
-      # imagem sem shell/curl: usa o próprio binário
       test: ["CMD", "/garage", "status"]
       interval: 10s
       timeout: 5s
       retries: 6
       start_period: 10s
-    networks:
-      - nivelo-network
-    restart: unless-stopped
 
   prometheus:
-    image: ghcr.io/schinor/nivelo-prometheus:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    # --web.external-url: portas dedicadas (9090) não chegam pelo proxy do domínio público
-    # (ver /prometheus na api), então os links gerados pelo próprio Prometheus
-    # precisam já vir com esse prefixo. --web.route-prefix mantém as rotas internas
-    # na raiz, que é o que o proxy da api espera ao encaminhar as requisições.
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-prometheus:${IMAGE_TAG:?}
+    mem_limit: 256m
+    # Acesso só por /prometheus na API (com senha); as rotas internas ficam na raiz
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--web.console.libraries=/usr/share/prometheus/console_libraries"
-      - "--web.console.templates=/usr/share/prometheus/consoles"
+      - "--storage.tsdb.retention.time=15d"
       - "--web.external-url=/prometheus/"
       - "--web.route-prefix=/"
-    # Sem "ports:" — a porta dedicada não chega pelo domínio público e, no host
-    # compartilhado do Portainer, publicar 9090 conflita com a stack de outro aluno
-    # ("port is already allocated") e o container nem sobe. Acesso: /prometheus na api.
-    expose:
-      - "9090"
+    volumes:
+      - prometheus-data:/prometheus
+    depends_on:
+      - api
+      - auth-service
+      - log-service
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 15s
-    depends_on:
-      - api
-      - auth-service
-      - log-service
-    networks:
-      - nivelo-network
-    restart: unless-stopped
 
   grafana:
-    image: ghcr.io/schinor/nivelo-grafana:${IMAGE_TAG:-latest}
-    mem_limit: 1g             # regra da infra: no máximo 1 GB por container
-    # Sem "ports:" pelo mesmo motivo do Prometheus — acesso via /grafana na api.
-    expose:
-      - "3000"
+    <<: *servico
+    image: ghcr.io/schinor/nivelo-grafana:${IMAGE_TAG:?}
+    # Medido em 28/11: ~310 MiB parado. Com 256m ele nem abre a porta no primeiro boot
+    mem_limit: 512m
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
-      # ROOT_URL só define os links gerados (/grafana/...). Sem SERVE_FROM_SUB_PATH:
-      # o proxy da api já remove o prefixo /grafana, então o Grafana serve na raiz.
-      # Com ele ligado, toda requisição sem o prefixo era redirecionada para ROOT_URL (loop).
-      # CATALOGO_URL precisa ser a URL pública (https://...) — senão o login cai em localhost.
-      - GF_SERVER_ROOT_URL=${CATALOGO_URL:-http://localhost:8000}/grafana/
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?}
+      # Acesso por /grafana na API, que remove o prefixo
+      - GF_SERVER_ROOT_URL=https://${NIVELO_DOMINIO:?}/grafana/
     volumes:
       - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s
-    depends_on:
-      - prometheus
-    networks:
-      - nivelo-network
-    restart: unless-stopped
 
 networks:
-  nivelo-network:
-    driver: bridge
-    ipam:
-      driver: default
-      config:
-        # Sub-rede fixa: evita a alocação automática do Docker, cujo pool de
-        # redes pré-definidas ("predefined address pools") já foi esgotado
-        # no host compartilhado entre os alunos. Se o deploy falhar com
-        # "Pool overlaps with other one on this address space", troque o
-        # segundo octeto (ex: 10.21.30.0/28) até não colidir com a de outro aluno.
-        - subnet: 10.20.30.0/28
+  # O backup do bucket entra nesta rede com um container temporário do rclone (scripts/backup_bucket.sh)
+  interna:
+    name: nivelo-interna
 
 volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
   redis-data:
-  grafana-data:
   garage-meta:
   garage-data:
+  prometheus-data:
+  grafana-data:
