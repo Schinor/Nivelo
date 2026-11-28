@@ -212,6 +212,11 @@
       "CadastroIn": {
         "description": "Cadastro público: cria a empresa, o usuário e o vínculo `dono`. O papel nunca vem do corpo.",
         "properties": {
+          "aceita_marketing": {
+            "default": false,
+            "title": "Aceita Marketing",
+            "type": "boolean"
+          },
           "documento": {
             "anyOf": [
               {
@@ -394,6 +399,19 @@
         "title": "ComentarioOut",
         "type": "object"
       },
+      "ConsentimentoIn": {
+        "properties": {
+          "aceita_marketing": {
+            "title": "Aceita Marketing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "aceita_marketing"
+        ],
+        "title": "ConsentimentoIn",
+        "type": "object"
+      },
       "ContextoOut": {
         "description": "A empresa ativa do token. Ausente (null) = token sem tenant.",
         "properties": {
@@ -460,6 +478,11 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "email_enviado": {
+            "default": true,
+            "title": "Email Enviado",
+            "type": "boolean"
           },
           "expira_em": {
             "format": "date-time",
@@ -2464,10 +2487,38 @@
       },
       "UsuarioOut": {
         "properties": {
+          "aceita_marketing": {
+            "default": false,
+            "title": "Aceita Marketing",
+            "type": "boolean"
+          },
           "admin": {
             "default": false,
             "title": "Admin",
             "type": "boolean"
+          },
+          "consentimento_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consentimento Em"
+          },
+          "consentimento_versao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consentimento Versao"
           },
           "criado_em": {
             "anyOf": [
@@ -3457,6 +3508,77 @@
           }
         },
         "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/me/consentimento": {
+      "put": {
+        "description": "A própria pessoa aceita ou recusa os e-mails de marketing (LGPD). A conta é a do token.",
+        "operationId": "trocar_consentimento",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentimentoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "sem_token": {
+                    "value": {
+                      "detail": "Token não enviado"
+                    }
+                  },
+                  "token_invalido": {
+                    "value": {
+                      "detail": "Token inválido ou expirado"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Não autenticado (token ausente ou inválido)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Serviço de autenticação inacessível: ..."
+                }
+              }
+            },
+            "description": "auth-service inacessível"
+          }
+        },
+        "summary": "Trocar Consentimento",
         "tags": [
           "auth"
         ]

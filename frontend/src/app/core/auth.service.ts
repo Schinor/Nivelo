@@ -46,6 +46,8 @@ export interface Cadastro {
   empresa_nome: string;
   tipo_pessoa: 'PF' | 'PJ';
   documento: string | null;
+  /** Opt-in de e-mails de marketing (LGPD): a caixa da tela nasce desmarcada. */
+  aceita_marketing: boolean;
 }
 
 export interface ForgotPasswordResponse {

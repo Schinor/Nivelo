@@ -65,6 +65,16 @@ const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
         </button>
       </section>
 
+      <section aria-labelledby="email-t" class="cartao cartao-g">
+        <h2 id="email-t">E-mails do Nivelo</h2>
+        <p class="sub">Os avisos da conta (senha, convites e pagamento) sempre chegam. Novidades e dicas, só se você quiser.</p>
+        <label class="consentimento">
+          <input type="checkbox" name="marketing" [checked]="aceitaMarketing()" [disabled]="aceitaMarketing() === null || salvandoConsentimento()"
+                 (change)="trocarConsentimento($event)" />
+          <span>Quero receber por e-mail novidades e dicas do Nivelo</span>
+        </label>
+      </section>
+
       @if (!auth.isAdmin()) {
         <section aria-labelledby="vinc-t" class="cartao cartao-g" id="empresas">
           <h2 id="vinc-t">Empresas em que você participa</h2>
@@ -110,6 +120,8 @@ const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
     .link-acao { font-weight: 600; font-size: 14px; min-height: 40px; display: inline-flex; align-items: center; align-self: flex-start; }
     .sair { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; background: transparent; }
     .sair > div { display: flex; flex-direction: column; }
+    .consentimento { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; cursor: pointer; }
+    .consentimento input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
   `,
 })
 export class PerfilComponent implements OnInit, OnDestroy {
@@ -130,6 +142,9 @@ export class PerfilComponent implements OnInit, OnDestroy {
   trocando = signal(false);
   enviandoSenha = signal(false);
   senhaPedida = signal(false);
+  /** null enquanto carrega */
+  aceitaMarketing = signal<boolean | null>(null);
+  salvandoConsentimento = signal(false);
   readonly nome = computed(() => this.perfil()?.nome ?? this.auth.user()?.nome ?? '');
 
   // A URL assinada da foto expira: recarrega no máximo uma vez por perfil carregado
@@ -137,6 +152,10 @@ export class PerfilComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.carregar();
+    this.perfilService.consentimento().subscribe({
+      next: (c) => this.aceitaMarketing.set(c.aceita_marketing),
+      error: () => this.aceitaMarketing.set(false),
+    });
     if (!this.auth.isAdmin()) {
       this.auth.vinculos().subscribe({ next: (v) => this.vinculos.set(v), error: () => this.vinculos.set([]) });
     }
@@ -155,6 +174,24 @@ export class PerfilComponent implements OnInit, OnDestroy {
       error: () => {
         this.carregando.set(false);
         this.erroPerfil.set('Não foi possível carregar o perfil.');
+      },
+    });
+  }
+
+  trocarConsentimento(evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+    const aceita = campo.checked;
+    this.salvandoConsentimento.set(true);
+    this.perfilService.trocarConsentimento(aceita).subscribe({
+      next: (c) => {
+        this.aceitaMarketing.set(c.aceita_marketing);
+        this.salvandoConsentimento.set(false);
+        this.avisos.sucesso(c.aceita_marketing ? 'Pronto: você vai receber novidades do Nivelo.' : 'Pronto: você não vai mais receber novidades.');
+      },
+      error: (e) => {
+        campo.checked = !aceita;
+        this.salvandoConsentimento.set(false);
+        this.avisos.erro(mensagemDe(e));
       },
     });
   }

@@ -6,6 +6,7 @@
  * Cadastro público: cria a empresa, o usuário e o vínculo `dono`. O papel nunca vem do corpo.
  */
 export interface CadastroIn {
+  aceita_marketing?: boolean;
   documento?: (string | null);
   email: string;
 
