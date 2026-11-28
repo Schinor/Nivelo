@@ -1,6 +1,6 @@
 import { Injectable, signal, computed } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, finalize, firstValueFrom, map, shareReplay, tap } from 'rxjs';
 
 export interface Usuario {
   id: number;
@@ -64,19 +64,21 @@ export interface ValidateTokenResponse {
   message?: string;
 }
 
+/** Chaves que o front antigo guardava no localStorage (ADR 005); apagadas ao abrir o app. */
+const CHAVES_ANTIGAS = ['nivelo_token', 'nivelo_user', 'nivelo_contexto'];
+
+/**
+ * Sessão (ADR 018): o access token (15 min), o usuário e o contexto ficam só em memória. O refresh
+ * mora num cookie HttpOnly que o JavaScript não lê; `restaurarSessao` (ao abrir o app) e `renovar`
+ * (num 401) trocam esse cookie por um access token novo.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly TOKEN_KEY = 'nivelo_token';
-  private readonly USER_KEY = 'nivelo_user';
-  private readonly CONTEXTO_KEY = 'nivelo_contexto';
-
-  private _token = signal<string | null>(localStorage.getItem(this.TOKEN_KEY));
-  private _user = signal<Usuario | null>(
-    JSON.parse(localStorage.getItem(this.USER_KEY) || 'null')
-  );
-  private _contexto = signal<Contexto | null>(
-    JSON.parse(localStorage.getItem(this.CONTEXTO_KEY) || 'null')
-  );
+  private _token = signal<string | null>(null);
+  private _user = signal<Usuario | null>(null);
+  private _contexto = signal<Contexto | null>(null);
+  /** Refresh em andamento: quem cair num 401 ao mesmo tempo espera o mesmo, e não abre outro. */
+  private renovando: Observable<string> | null = null;
 
   readonly token = this._token.asReadonly();
   readonly user = this._user.asReadonly();
@@ -94,11 +96,36 @@ export class AuthService {
   readonly ehCliente = computed(() => this.papel() === 'cliente');
 
   constructor(private http: HttpClient) {
-    if (this._token()) {
-      // Adiado: o interceptor injeta o AuthService, e chamá-lo ainda dentro do
-      // construtor gera NG0200 (dependência circular), o que apagava a sessão a cada F5
-      queueMicrotask(() => this.carregarPerfil());
+    try {
+      CHAVES_ANTIGAS.forEach((chave) => localStorage.removeItem(chave));
+    } catch {
+      // Sem localStorage (modo privado restrito): não há o que limpar
     }
+  }
+
+  /** Ao abrir o app: tenta recuperar a sessão pelo cookie. Nunca falha (sem sessão = deslogado). */
+  async restaurarSessao(): Promise<void> {
+    try {
+      await firstValueFrom(this.renovar());
+    } catch {
+      this.limparSessao();
+    }
+  }
+
+  /**
+   * Troca o refresh do cookie por um access token novo. Um por vez: chamadas simultâneas recebem
+   * o mesmo resultado (o refresh é de uso único; dois em paralelo derrubariam a família).
+   */
+  renovar(): Observable<string> {
+    if (!this.renovando) {
+      this.renovando = this.http.post<Token>('/api/auth/refresh', {}).pipe(
+        tap((res) => this.guardarSessao(res)),
+        map((res) => res.access_token),
+        finalize(() => (this.renovando = null)),
+        shareReplay(1),
+      );
+    }
+    return this.renovando;
   }
 
   /** Cria a empresa, o usuário e o vínculo de dono. O papel nunca é enviado: é sempre dono. */
@@ -137,29 +164,8 @@ export class AuthService {
 
   private guardarSessao(res: Token): void {
     this._token.set(res.access_token);
-    localStorage.setItem(this.TOKEN_KEY, res.access_token);
-    const contexto = res.contexto ?? null;
-    this._contexto.set(contexto);
-    localStorage.setItem(this.CONTEXTO_KEY, JSON.stringify(contexto));
-    if (res.user) {
-      this._user.set(res.user);
-      localStorage.setItem(this.USER_KEY, JSON.stringify(res.user));
-    } else {
-      this.carregarPerfil();
-    }
-  }
-
-  carregarPerfil(): void {
-    this.http.get<Usuario>('/api/auth/me').subscribe({
-      next: (user) => {
-        this._user.set(user);
-        localStorage.setItem(this.USER_KEY, JSON.stringify(user));
-      },
-      error: () => {
-        // Se o token estiver expirado ou inválido, limpa a sessão
-        this.limparSessao();
-      },
-    });
+    this._contexto.set(res.contexto ?? null);
+    if (res.user) this._user.set(res.user);
   }
 
   esqueciSenha(email: string): Observable<ForgotPasswordResponse> {
@@ -179,7 +185,7 @@ export class AuthService {
     });
   }
 
-  /** Avisa o servidor (trilha de auditoria) e limpa a sessão local, mesmo que o aviso falhe. */
+  /** Revoga a sessão no servidor (o cookie do refresh cai) e limpa a local, mesmo que o aviso falhe. */
   logout(): void {
     const token = this._token();
     if (token) {
@@ -190,13 +196,10 @@ export class AuthService {
     this.limparSessao();
   }
 
-  /** Limpa somente o estado local (usado quando o servidor já rejeitou o token). */
+  /** Limpa somente o estado local (usado quando o servidor já rejeitou a sessão). */
   limparSessao(): void {
     this._token.set(null);
     this._user.set(null);
     this._contexto.set(null);
-    localStorage.removeItem(this.TOKEN_KEY);
-    localStorage.removeItem(this.USER_KEY);
-    localStorage.removeItem(this.CONTEXTO_KEY);
   }
 }
