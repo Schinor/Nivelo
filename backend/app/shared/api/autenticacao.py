@@ -1,4 +1,4 @@
-"""Quem está chamando a API, a partir do JWT (Padrão B, ADR 005), e as regras de acesso.
+"""Quem está chamando a API, a partir do JWT (Padrão B, ADR 005 e 018), e as regras de acesso.
 
 - `identidade`: qualquer token válido, inclusive sem tenant (usuário ainda sem empresa).
 - `tenant`: exige empresa ativa no token; sem ela, 403. O `empresa_id` vem só daqui.

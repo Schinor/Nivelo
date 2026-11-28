@@ -10,7 +10,11 @@ class Settings(BaseSettings):
     DATABASE_URL_SISTEMA: str = ""
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    # 15 min, com refresh token rotativo no cookie (ADR 018)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    # Cookie do refresh com Secure. Só os testes desligam (o TestClient fala HTTP)
+    COOKIE_SEGURO: bool = True
     PORT: int = 8000
     AUTH_SERVICE_URL: str = "http://auth-service:8001"
     LOG_SERVICE_URL: str = "http://log-service:8002"

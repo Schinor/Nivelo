@@ -91,7 +91,7 @@ def test_rotas_de_vinculo_exigem_token_e_o_repassam(ctx, monkeypatch, metodo, ro
         rota, headers={"Authorization": "Bearer abc"}, **({"json": corpo} if corpo else {})
     )
     assert com_token.status_code in (200, 201)
-    assert ctx.chamadas[-1]["headers"] == {"authorization": "Bearer abc"}
+    assert ctx.chamadas[-1]["headers"]["authorization"] == "Bearer abc"
 
 
 def _assinaturas(ctx):

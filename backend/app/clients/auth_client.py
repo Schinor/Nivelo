@@ -28,6 +28,9 @@ async def forward_request(
     req_headers = {}
     if headers and "authorization" in headers:
         req_headers["authorization"] = headers["authorization"]
+    if headers and headers.get("x-cliente-user-agent"):
+        # O user-agent do navegador, guardado junto do refresh token (ADR 018)
+        req_headers["X-Cliente-User-Agent"] = headers["x-cliente-user-agent"]
     if interno:
         # Rotas internas do auth-service, autenticadas pelo token compartilhado
         req_headers["X-Internal-Token"] = settings.AUTH_INTERNAL_TOKEN
