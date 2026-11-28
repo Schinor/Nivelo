@@ -7,7 +7,7 @@ import uuid
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["SECRET_KEY"] = "test_secret_key_12345678901234567890"
 os.environ["ALGORITHM"] = "HS256"
-os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "120"
+os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "15"
 os.environ["RESET_TOKEN_EXPIRE_MINUTES"] = "30"
 
 # Adiciona caminhos
@@ -79,6 +79,14 @@ def emails_enviados(monkeypatch):
 
     monkeypatch.setattr("app.routes.auth.send_password_reset_email", fake_send)
     return enviados
+
+
+@pytest.fixture(autouse=True)
+def _sem_log_service(monkeypatch):
+    """Sem log-service nos testes: os eventos técnicos viram só log local (sem esperar timeout)."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "LOG_SERVICE_URL", "")
 
 
 @pytest.fixture(autouse=True)
@@ -701,15 +709,6 @@ def test_login_traz_o_vinculo_no_token_e_no_contexto():
     }
 
 
-def test_token_dura_duas_horas():
-    from datetime import datetime
-
-    _cadastrar("validade@exemplo.com")
-    claims = _claims(_logar("validade@exemplo.com").json()["access_token"])
-    duracao = datetime.fromtimestamp(claims["exp"], UTC) - datetime.now(UTC)
-    assert timedelta(minutes=115) < duracao <= timedelta(minutes=120)
-
-
 def _usuario_sem_vinculo(email="sem-vinculo@exemplo.com"):
     db = TestingSessionLocal()
     usuario_repo.create(db, nome="Sem Vínculo", email=email, senha="senha123")
@@ -1279,3 +1278,161 @@ def test_boas_vindas_chega_ao_mailpit_depois_do_cadastro(mailpit):
     msg = mailpit("boas-vindas@exemplo.com", "Boas-vindas ao Nivelo")
     assert msg["Subject"] == "Boas-vindas ao Nivelo"
     assert "Ana Reformas" in msg["Text"] and "http://nivelo.test" in msg["Text"]
+
+
+# ── Fase 17: refresh token rotativo (ADR 018) ─────────────────────────────────
+
+
+def _sessao(email, empresa="Rocha Reformas"):
+    """Cadastra e loga: devolve o corpo do login (access token e refresh)."""
+    _cadastrar(email, empresa)
+    corpo = _logar(email).json()
+    assert corpo["refresh_token"]
+    return corpo
+
+
+def _refresh(token):
+    return client.post("/refresh", json={"refresh_token": token})
+
+
+def test_login_abre_uma_familia_e_o_banco_guarda_so_o_hash():
+    from app.models.refresh_token import RefreshToken
+
+    corpo = _sessao("sessao-hash@exemplo.com")
+    db = TestingSessionLocal()
+    [linha] = db.query(RefreshToken).all()
+    assert linha.token_hash == hashlib.sha256(corpo["refresh_token"].encode()).hexdigest()
+    assert corpo["refresh_token"] not in linha.token_hash
+    assert linha.empresa_id is not None and linha.usado_em is None
+    validade = linha.expira_em - datetime.now(UTC).replace(tzinfo=None)
+    assert timedelta(days=29) < validade <= timedelta(days=30)
+    db.close()
+
+
+def test_access_token_vale_15_minutos():
+    from jose import jwt
+
+    corpo = _sessao("sessao-15min@exemplo.com")
+    claims = jwt.get_unverified_claims(corpo["access_token"])
+    duracao = datetime.fromtimestamp(claims["exp"], UTC) - datetime.now(UTC)
+    assert timedelta(minutes=14) < duracao <= timedelta(minutes=15)
+
+
+def test_refresh_gira_e_o_velho_deixa_de_valer():
+    corpo = _sessao("sessao-gira@exemplo.com")
+    primeiro = corpo["refresh_token"]
+
+    resp = _refresh(primeiro)
+    assert resp.status_code == 200
+    segundo = resp.json()["refresh_token"]
+    assert segundo and segundo != primeiro
+    assert resp.json()["contexto"]["empresa_nome"] == "Rocha Reformas"
+    assert _refresh(segundo).status_code == 200
+
+
+def test_reuso_de_refresh_revoga_a_familia_e_emite_o_evento(monkeypatch):
+    from app.core import sessoes
+
+    eventos = []
+    monkeypatch.setattr(sessoes, "registrar_evento", lambda acao, **k: eventos.append((acao, k)))
+    corpo = _sessao("sessao-reuso@exemplo.com")
+    primeiro = corpo["refresh_token"]
+    segundo = _refresh(primeiro).json()["refresh_token"]
+
+    assert _refresh(primeiro).status_code == 401  # reuso: alguém guardou o velho
+    assert _refresh(segundo).status_code == 401  # a família inteira caiu
+    assert [acao for acao, _ in eventos] == ["sessao.reuso_detectado"]
+    assert eventos[0][1]["usuario_id"] == corpo["user"]["id"]
+
+
+def test_refresh_desconhecido_expirado_e_revogado_sao_recusados():
+    from app.models.refresh_token import RefreshToken
+
+    assert _refresh("x" * 43).status_code == 401
+    corpo = _sessao("sessao-expira@exemplo.com")
+    db = TestingSessionLocal()
+    linha = db.query(RefreshToken).one()
+    linha.expira_em = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    db.close()
+    assert _refresh(corpo["refresh_token"]).status_code == 401
+
+    outro = _sessao("sessao-revogada@exemplo.com")
+    assert (
+        client.post("/logout", json={"refresh_token": outro["refresh_token"]}).json()["usuario_id"]
+        == outro["user"]["id"]
+    )
+    assert _refresh(outro["refresh_token"]).status_code == 401
+
+
+def test_logout_derruba_so_a_familia_daquele_login():
+    _cadastrar("sessao-dois@exemplo.com")
+    celular = _logar("sessao-dois@exemplo.com").json()["refresh_token"]
+    notebook = _logar("sessao-dois@exemplo.com").json()["refresh_token"]
+
+    client.post("/logout", json={"refresh_token": celular})
+    assert _refresh(celular).status_code == 401
+    assert _refresh(notebook).status_code == 200
+
+
+def test_senha_nova_derruba_todas_as_sessoes(emails_enviados):
+    _cadastrar("sessao-senha@exemplo.com")
+    celular = _logar("sessao-senha@exemplo.com").json()["refresh_token"]
+    notebook = _logar("sessao-senha@exemplo.com").json()["refresh_token"]
+
+    client.post("/forgot-password", json={"email": "sessao-senha@exemplo.com"})
+    token = emails_enviados[-1]["token"]
+    assert client.post("/reset-password", json={"token": token, "nova_senha": "senhaNova123"}).status_code == 200
+
+    assert _refresh(celular).status_code == 401
+    assert _refresh(notebook).status_code == 401
+
+
+def test_troca_de_empresa_gira_o_refresh_para_a_empresa_nova():
+    corpo = _sessao("sessao-troca@exemplo.com", "Primeira Ltda")
+    headers = _auth(corpo["access_token"])
+    nova = client.post(
+        "/empresas",
+        json={"nome": "Segunda Ltda", "tipo_pessoa": "PF", "refresh_token": corpo["refresh_token"]},
+        headers=headers,
+    ).json()
+    assert nova["contexto"]["empresa_nome"] == "Segunda Ltda" and nova["refresh_token"]
+    # O refresh da empresa nova continua nela
+    assert _refresh(nova["refresh_token"]).json()["contexto"]["empresa_nome"] == "Segunda Ltda"
+
+    primeira = client.get("/vinculos", headers=_auth(nova["access_token"])).json()
+    primeira_id = next(v["empresa_id"] for v in primeira if v["empresa_nome"] == "Primeira Ltda")
+    depois = _logar("sessao-troca@exemplo.com").json()
+    volta = client.post(
+        "/empresa-ativa",
+        json={"empresa_id": primeira_id, "refresh_token": depois["refresh_token"]},
+        headers=_auth(depois["access_token"]),
+    )
+    assert volta.status_code == 200 and volta.json()["contexto"]["empresa_nome"] == "Primeira Ltda"
+    assert _refresh(volta.json()["refresh_token"]).json()["contexto"]["empresa_nome"] == "Primeira Ltda"
+    assert _refresh(depois["refresh_token"]).status_code == 401  # o velho foi usado na troca
+
+
+def test_troca_de_empresa_com_refresh_de_outra_pessoa_e_recusada():
+    ana = _sessao("sessao-ana@exemplo.com", "Ana Ltda")
+    bia = _sessao("sessao-bia@exemplo.com", "Bia Ltda")
+    resp = client.post(
+        "/empresa-ativa",
+        json={"empresa_id": ana["contexto"]["empresa_id"], "refresh_token": bia["refresh_token"]},
+        headers=_auth(ana["access_token"]),
+    )
+    assert resp.status_code == 401
+    assert _refresh(bia["refresh_token"]).status_code == 200  # o da Bia não foi tocado
+
+
+def test_vinculo_desativado_derruba_o_refresh_daquela_empresa():
+    from app.models.empresa import Vinculo
+
+    corpo = _sessao("sessao-vinculo@exemplo.com")
+    db = TestingSessionLocal()
+    vinculo = db.query(Vinculo).filter_by(usuario_id=corpo["user"]["id"]).one()
+    vinculo.ativo = False
+    db.commit()
+    db.close()
+
+    assert _refresh(corpo["refresh_token"]).status_code == 401
