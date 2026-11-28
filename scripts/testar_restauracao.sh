@@ -34,6 +34,6 @@ echo "== linhas no restaurado"
 contar "$nome" restaurado
 cat <<'FIM'
 
-Compare com a produção (mesma hora do dump, fora alterações posteriores):
+Compare com a produção (mesma hora do dump, fora o que mudou depois dele):
   docker compose exec -T postgres psql -tA -U postgres -d nivelo -c "SELECT count(*) FROM api.obras"
 FIM
