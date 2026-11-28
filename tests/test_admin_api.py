@@ -7,7 +7,7 @@ from conftest import DONO_A, EMPRESA_A, EMPRESA_B, ENC_A
 from test_autenticacao_api import auth, token
 from test_obras_api import tk
 
-pytestmark = pytest.mark.mariadb
+pytestmark = pytest.mark.postgres
 
 ADMIN = auth(token("99", admin=True))
 EMPRESA_C = "0190f3a0-0000-7000-8000-00000000000c"

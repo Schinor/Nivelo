@@ -10,8 +10,8 @@ import pytest
 from conftest import CLI_A, DONO_A, DONO_B, EMPRESA_A, EMPRESA_B, ENC_A, OBRA_A1, OBRA_A2
 from test_obras_api import tk
 
-# Tenancy, papéis e plano: rodam também no MariaDB (tests/banco_de_teste.py)
-pytestmark = pytest.mark.mariadb
+# Tenancy, papéis e plano: rodam também no PostgreSQL (tests/banco_de_teste.py)
+pytestmark = pytest.mark.postgres
 
 EMPRESA_C = "0190f3a0-0000-7000-8000-00000000000c"
 DONO_C, ENC_C, CLI_C = 21, 22, 23
@@ -285,7 +285,7 @@ def test_update_concorrente_no_repositorio_vira_conflito(ctx):
     from app.shared.domain.ids import EmpresaId, UsuarioId
     from app.shared.infrastructure.tenancy import definir_tenant
 
-    # Pela unidade de trabalho, como na produção: no MariaDB ela roda em READ COMMITTED (ADR 011)
+    # Pela unidade de trabalho, como na produção: ela roda em READ COMMITTED, o padrão do PostgreSQL (ADR 011)
     empresa = EmpresaId(uuid.UUID(EMPRESA_A))
     sessoes = [ctx.SessionLocal(), ctx.SessionLocal()]
     uows = []

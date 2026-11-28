@@ -9,6 +9,12 @@ partir da `TenantContext` (que vem só do JWT). Exceções explícitas (painel a
 Stripe, relay da outbox) usam `sem_tenant(session, motivo)`, revisadas em PR.
 
 Os repositórios continuam recebendo o `empresa_id` no construtor: esta é a segunda camada.
+
+No PostgreSQL a RLS é a barreira seguinte, no próprio banco (ADR 016): no início de cada
+transação a sessão executa `set_config('app.empresa_id', <empresa>, true)`, local à transação,
+e as políticas `tenant_isolamento` comparam cada linha com esse valor. Sem tenant, a consulta
+falha no banco. Dentro de um `sem_tenant(...)`, a `SessaoDaApi` manda as consultas para o
+engine da role `nivelo_api_sistema` (BYPASSRLS).
 """
 
 from __future__ import annotations
@@ -18,13 +24,16 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy import event
-from sqlalchemy.orm import Mapped, ORMExecuteState, Session, mapped_column, with_loader_criteria
+from sqlalchemy import event, text
+from sqlalchemy.engine import Connection, Engine
+from sqlalchemy.orm import Mapped, ORMExecuteState, Session, SessionTransaction, mapped_column, with_loader_criteria
 
 from app.shared.infrastructure.tipos import UUIDNativo
 
 CHAVE_EMPRESA = "empresa_id"
 CHAVE_SEM_TENANT = "sem_tenant"
+CHAVE_MOTOR_DO_SISTEMA = "motor_do_sistema"
+_DEFINIR_NO_BANCO = text("SELECT set_config('app.empresa_id', :empresa, true)")
 
 
 class TemEmpresa:
@@ -41,9 +50,41 @@ class TenantDivergente(RuntimeError):
     """Tentativa de gravar dado de uma empresa numa sessão de outra."""
 
 
+class SessaoDaApi(Session):
+    """Sessão da API: dentro de um `sem_tenant(...)`, usa o engine da role sem RLS.
+
+    O engine vem de `info[CHAVE_MOTOR_DO_SISTEMA]` (ver app/core/database.py). Sem ele (SQLite dos
+    testes), a sessão usa o engine de sempre.
+    """
+
+    def get_bind(self, mapper: Any = None, clause: Any = None, **kw: Any) -> Engine | Connection:
+        if self.info.get(CHAVE_SEM_TENANT):
+            motor = self.info.get(CHAVE_MOTOR_DO_SISTEMA)
+            if motor is not None:
+                return motor  # type: ignore[no-any-return]
+        return super().get_bind(mapper=mapper, clause=clause, **kw)
+
+
+def _no_postgres(conexao: Connection) -> bool:
+    return conexao.dialect.name == "postgresql"
+
+
+def _levar_tenant_ao_banco(session: Session, _transacao: SessionTransaction, conexao: Connection) -> None:
+    """`after_begin`: cada conexão que entra na transação recebe o tenant da sessão."""
+    empresa = session.info.get(CHAVE_EMPRESA)
+    if empresa is None or session.info.get(CHAVE_SEM_TENANT) or not _no_postgres(conexao):
+        return
+    conexao.execute(_DEFINIR_NO_BANCO, {"empresa": str(empresa)})
+
+
 def definir_tenant(session: Session, empresa_id: uuid.UUID) -> None:
     session.info[CHAVE_EMPRESA] = empresa_id
     session.info.pop(CHAVE_SEM_TENANT, None)
+    if session.in_transaction():
+        # A transação já começou (com outro tenant ou sem nenhum): atualiza o valor no banco
+        conexao = session.connection()
+        if _no_postgres(conexao):
+            conexao.execute(_DEFINIR_NO_BANCO, {"empresa": str(empresa_id)})
 
 
 @contextmanager
@@ -104,6 +145,8 @@ def ligar_rede_de_seguranca(alvo: type[Session] = Session) -> None:
         event.listen(alvo, "do_orm_execute", _filtrar_por_empresa)
     if not event.contains(alvo, "before_flush", _conferir_gravacoes):
         event.listen(alvo, "before_flush", _conferir_gravacoes)
+    if not event.contains(alvo, "after_begin", _levar_tenant_ao_banco):
+        event.listen(alvo, "after_begin", _levar_tenant_ao_banco)
 
 
 ligar_rede_de_seguranca()

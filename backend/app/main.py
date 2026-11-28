@@ -25,7 +25,7 @@ from app.assinaturas.api.rotas import router as assinaturas_router
 from app.assinaturas.api.rotas import webhook_router as stripe_webhook_router
 from app.assinaturas.infrastructure.direitos import ConsultaDireitosSQL
 from app.clients import log_client
-from app.core.database import SessionLocal
+from app.core.database import SessaoDoSistema, SessionLocal
 from app.dependencies import auditar_acesso_negado
 from app.obras.api.convites import router as convites_router
 from app.obras.api.diarios import router as diarios_router
@@ -59,7 +59,8 @@ async def ciclo_de_vida(_app: FastAPI) -> AsyncIterator[None]:
     """Relay da outbox (ADR 003 e 012): uma task asyncio no próprio processo da API, sem
     container novo. A cada 1 s publica no log-service os eventos gravados pelos comandos."""
     parar = asyncio.Event()
-    relay = RelayDaOutbox(SessionLocal, PublicadorNoLogService())
+    # A outbox não tem tenant e só a role nivelo_api_sistema lê a tabela (ADR 016)
+    relay = RelayDaOutbox(SessaoDoSistema, PublicadorNoLogService())
     tarefa = asyncio.create_task(rodar_relay(relay, parar), name="relay-da-outbox")
     try:
         yield

@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 
 
 def abrir_transacao_de_comando(session: Session) -> None:
-    """Descarta o retrato das leituras anteriores e abre a transação em READ COMMITTED: no
-    REPEATABLE READ, o `FOR UPDATE` falha numa linha alterada depois daquele retrato."""
+    """Descarta o retrato das leituras anteriores: o comando começa numa transação nova.
+
+    No PostgreSQL o isolamento padrão já é READ COMMITTED (ADR 011 e 016), então cada comando
+    enxerga o que as outras transações já gravaram, e o `FOR UPDATE` espera a trava em vez de
+    falhar por uma linha alterada depois do retrato.
+    """
     session.rollback()
-    if session.get_bind().dialect.name in ("mysql", "mariadb"):
-        session.connection(execution_options={"isolation_level": "READ COMMITTED"})

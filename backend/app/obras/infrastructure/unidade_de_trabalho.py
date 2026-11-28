@@ -2,9 +2,9 @@
 
 - O commit grava os eventos dos agregados desta transação na `outbox`, na mesma transação
   (ADR 003). Sair sem commit, ou com erro, desfaz o dado e os eventos juntos.
-- A transação do comando roda em READ COMMITTED (ADR 011). No REPEATABLE READ padrão do
-  MariaDB, a transação que espera o `FOR UPDATE` da assinatura contaria as obras num retrato
-  anterior ao commit da outra, e duas criações simultâneas passariam do limite do plano.
+- A transação do comando roda em READ COMMITTED (ADR 011), o padrão do PostgreSQL: a
+  transação que espera o `FOR UPDATE` da assinatura conta as obras depois do commit da outra,
+  e duas criações simultâneas não passam do limite do plano.
 """
 
 from __future__ import annotations
@@ -21,8 +21,6 @@ from app.obras.infrastructure.repositorio_de_diarios import RepositorioDeDiarios
 from app.shared.domain.eventos import EventoDeNegocio
 from app.shared.domain.ids import EmpresaId
 from app.shared.infrastructure.outbox import MetadadosDaRequisicao, gravar_na_outbox
-
-ISOLAMENTO_DOS_COMANDOS = "READ COMMITTED"
 
 
 class UnidadeDeTrabalhoDeObrasSQL:
@@ -42,9 +40,6 @@ class UnidadeDeTrabalhoDeObrasSQL:
         self.direitos: ConsultaDireitos = direitos
 
     def __enter__(self) -> Self:
-        if self._session.get_bind().dialect.name in ("mysql", "mariadb"):
-            # Precisa vir antes de qualquer comando da transação
-            self._session.connection(execution_options={"isolation_level": ISOLAMENTO_DOS_COMANDOS})
         return self
 
     def __exit__(

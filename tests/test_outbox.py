@@ -4,9 +4,10 @@ o entrega ao log-service, que o põe no Redis Stream."""
 import uuid
 
 import pytest
+from banco_de_teste import fabrica_sem_tenant
 from test_autenticacao_api import auth, token
 
-pytestmark = pytest.mark.mariadb
+pytestmark = pytest.mark.postgres
 
 EMPRESA_A = "0190f3a0-0000-7000-8000-00000000000a"
 DONO = auth(token("1", empresa_id=EMPRESA_A, papel="dono"))
@@ -29,7 +30,8 @@ def api():
         pass
 
     a = Api()
-    a.client, a.SessionLocal = TestClient(app), SessionLocal
+    # A outbox não tem tenant: o teste lê e grava como o relay, pela role do sistema
+    a.client, a.SessionLocal = TestClient(app), fabrica_sem_tenant(SessionLocal)
     return a
 
 
@@ -276,8 +278,8 @@ def test_laco_do_relay_roda_ate_mandarem_parar(api):
 
 
 def test_eventos_do_mesmo_segundo_saem_na_ordem_em_que_aconteceram(api):
-    """O MariaDB guarda `ocorrido_em` sem fração de segundo: o desempate é o event_id (UUID v7
-    monotônico), e não a sorte."""
+    """Dois eventos com o mesmo `ocorrido_em` (o SQLite e o DATETIME antigo guardavam sem fração de
+    segundo): o desempate é o event_id (UUID v7 monotônico), e não a sorte."""
     from datetime import UTC, datetime
 
     from app.shared.domain.eventos import EventoDeNegocio

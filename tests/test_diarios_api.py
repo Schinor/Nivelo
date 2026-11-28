@@ -11,8 +11,8 @@ import pytest
 from conftest import CLI_A, DONO_A, DONO_B, EMPRESA_A, EMPRESA_B, ENC_A, MULTI, OBRA_A1, OBRA_A2, OBRA_B1
 from test_obras_api import tk
 
-# Tenancy, papéis e plano: rodam também no MariaDB (tests/banco_de_teste.py)
-pytestmark = pytest.mark.mariadb
+# Tenancy, papéis e plano: rodam também no PostgreSQL (tests/banco_de_teste.py)
+pytestmark = pytest.mark.postgres
 
 DONO = tk(DONO_A, EMPRESA_A, "dono")
 ENC = tk(ENC_A, EMPRESA_A, "encarregado")
@@ -113,8 +113,9 @@ def outbox(ctx):
     from sqlalchemy import select
 
     from app.shared.infrastructure.outbox import OutboxModel
+    from app.shared.infrastructure.tenancy import sem_tenant
 
-    with ctx.SessionLocal() as s:
+    with ctx.SessionLocal() as s, sem_tenant(s, "conferência do teste: a outbox não tem tenant"):
         return [o.payload for o in s.scalars(select(OutboxModel).order_by(OutboxModel.ocorrido_em, OutboxModel.id))]
 
 

@@ -7,8 +7,8 @@ import uuid
 import pytest
 from test_autenticacao_api import auth, token
 
-# Tenancy, papéis e plano: rodam também no MariaDB (tests/banco_de_teste.py)
-pytestmark = pytest.mark.mariadb
+# Tenancy, papéis e plano: rodam também no PostgreSQL (tests/banco_de_teste.py)
+pytestmark = pytest.mark.postgres
 
 EMPRESA_A = "0190f3a0-0000-7000-8000-00000000000a"
 EMPRESA_B = "0190f3a0-0000-7000-8000-00000000000b"

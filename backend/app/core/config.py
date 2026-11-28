@@ -3,7 +3,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # Role nivelo_api: as requisições, sujeitas à RLS (ADR 016)
     DATABASE_URL: str
+    # Role nivelo_api_sistema (BYPASSRLS): só as sessões sem tenant (painel admin, webhook do
+    # Stripe, relay da outbox, auditoria do 404). Vazio = o mesmo banco do DATABASE_URL (SQLite).
+    DATABASE_URL_SISTEMA: str = ""
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120

@@ -2,8 +2,7 @@ import os
 import sys
 
 import pytest
-from banco_de_teste import motor_da_api
-from sqlalchemy.orm import sessionmaker
+from banco_de_teste import sessoes_da_api
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["SECRET_KEY"] = "test_secret_key_12345678901234567890"
@@ -25,9 +24,8 @@ def setup_api_app():
     from app.main import app
     from app.shared.api.autenticacao import identidade as current_user
 
-    # SQLite em memória, ou o MariaDB migrado com NIVELO_TESTES_NO_MARIADB=1 (ver banco_de_teste.py)
-    engine_test = motor_da_api(Base.metadata)
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine_test)
+    # SQLite em memória, ou o PostgreSQL migrado com NIVELO_TESTES_NO_POSTGRES=1 (ver banco_de_teste.py)
+    TestingSessionLocal = sessoes_da_api(Base.metadata)
 
     def override_get_db():
         db = TestingSessionLocal()

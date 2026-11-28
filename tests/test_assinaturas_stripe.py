@@ -11,7 +11,7 @@ import pytest
 from conftest import CLI_A, DONO_A, DONO_B, EMPRESA_A, EMPRESA_B, ENC_A
 from test_obras_api import tk
 
-pytestmark = pytest.mark.mariadb
+pytestmark = pytest.mark.postgres
 
 SEGREDO = "segredo-do-webhook-de-teste"
 PRECO_PRO, PRECO_CONSTRUTORA = "price_pro", "price_construtora"
@@ -107,9 +107,11 @@ def _linha(ctx, empresa=EMPRESA_A):
 
 def _eventos_de_assinatura(ctx):
     from app.shared.infrastructure.outbox import OutboxModel
+    from app.shared.infrastructure.tenancy import sem_tenant
 
     db = ctx.SessionLocal()
-    tipos = [o.tipo for o in db.query(OutboxModel).order_by(OutboxModel.id) if o.tipo.startswith("assinatura.")]
+    with sem_tenant(db, "conferência do teste: a outbox não tem tenant"):
+        tipos = [o.tipo for o in db.query(OutboxModel).order_by(OutboxModel.id) if o.tipo.startswith("assinatura.")]
     db.close()
     return tipos
 

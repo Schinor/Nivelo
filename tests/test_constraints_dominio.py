@@ -1,8 +1,10 @@
-"""Constraints do esquema de domínio (revisão api_003): o banco recusa o que a aplicação já
+"""Constraints do esquema de domínio (baseline 0001): o banco recusa o que a aplicação já
 recusa, como última linha de defesa.
 
-Roda num SQLite migrado pelo Alembic e, com `NIVELO_TESTES_NO_MARIADB=1`, no MariaDB do CI
-(onde as FKs compostas, os CHECKs e os índices únicos são os da produção).
+Roda num SQLite migrado pelo Alembic e, com `NIVELO_TESTES_NO_POSTGRES=1`, no PostgreSQL do CI
+(onde as FKs compostas, os CHECKs e os índices únicos são os da produção). No PostgreSQL o teste
+usa o superusuário, que passa por cima da RLS: aqui o assunto são as constraints, e a RLS tem os
+testes dela (test_rls_postgres.py).
 """
 
 import os
@@ -11,15 +13,14 @@ import sys
 import uuid
 
 import pytest
-from banco_de_teste import PASTA_DA_API, no_mariadb
+from banco_de_teste import PASTA_DA_API, no_postgres
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.exc import DataError, IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError
 
-pytestmark = pytest.mark.mariadb
+pytestmark = pytest.mark.postgres
 
-# CHECK violado: o SQLite dá IntegrityError; o MariaDB, o erro 4025 (OperationalError no PyMySQL).
-# Valor fora de um ENUM no MariaDB em modo estrito: erro 1265 (DataError).
-RECUSADO = (IntegrityError, OperationalError, DataError)
+# FK, único e CHECK violados: IntegrityError no SQLite e no PostgreSQL
+RECUSADO = IntegrityError
 
 EMPRESA_A = "0190f3a0-0000-7000-8000-00000000000a"
 EMPRESA_B = "0190f3a0-0000-7000-8000-00000000000b"
@@ -33,14 +34,10 @@ def _id() -> str:
 
 @pytest.fixture
 def banco(tmp_path):
-    if no_mariadb():
-        from banco_de_teste import motor_da_api
-        from test_backend_proxy import setup_api_app
+    if no_postgres():
+        from banco_de_teste import motores_do_postgres
 
-        setup_api_app()  # importa a API e esvazia o banco
-        from app.core.database import Base
-
-        yield motor_da_api(Base.metadata)
+        yield motores_do_postgres()["dono"]  # já esvaziado
         return
     arquivo = tmp_path / "constraints.db"
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{arquivo}", "SECRET_KEY": "teste"}
@@ -126,8 +123,7 @@ def test_object_key_da_foto_e_unica(banco):
     recusa(banco, obra, diario, foto, foto)
 
 
-@pytest.mark.skipif(not no_mariadb(), reason="o SQLite não impõe ENUM; só o MariaDB recusa")
-def test_status_fora_do_enum_e_recusado(banco):
+def test_status_fora_da_lista_e_recusado(banco):
     recusa(banco, obra, lambda c: c.execute(text("UPDATE obras SET status = 'arquivada' WHERE id = :o"), {"o": OBRA_A}))
 
 

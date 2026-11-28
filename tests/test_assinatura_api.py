@@ -7,7 +7,7 @@ import pytest
 from conftest import CLI_A, DONO_A, DONO_B, EMPRESA_A, EMPRESA_B, ENC_A, OBRA_A1
 from test_obras_api import tk
 
-pytestmark = pytest.mark.mariadb
+pytestmark = pytest.mark.postgres
 
 DONO = tk(DONO_A, EMPRESA_A, "dono")
 

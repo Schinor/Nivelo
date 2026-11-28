@@ -1,8 +1,9 @@
-"""Concorrência e isolamento no MariaDB de verdade (o SQLite não trava linha). Roda quando MARIADB_URL
-existe (CI e `docker run ... mariadb:11.8` local); senão, é pulado.
+"""Concorrência e isolamento no PostgreSQL de verdade (o SQLite não trava linha). Roda quando
+POSTGRES_URL existe (CI e `docker run ... postgres:16` local); senão, é pulado.
 
 Duas criações de obra ao mesmo tempo numa empresa Free: o `FOR UPDATE` na assinatura e o
-READ COMMITTED da unidade de trabalho (ADR 011) deixam passar só uma; a outra recebe 402.
+READ COMMITTED (ADR 011, padrão do PostgreSQL) deixam passar só uma; a outra recebe 402. A
+sessão usa a role nivelo_api, então a corrida acontece com a RLS ligada.
 """
 
 import os
@@ -11,36 +12,30 @@ import uuid
 from datetime import date
 
 import pytest
+from banco_de_teste import apagar_banco, criar_banco, migrar, motor_com_role
 from test_migracoes import PASTAS
 
-MARIADB_URL = os.environ.get("MARIADB_URL")
-pytestmark = pytest.mark.skipif(not MARIADB_URL, reason="defina MARIADB_URL para os testes no MariaDB")
+POSTGRES_URL = os.environ.get("POSTGRES_URL")
+pytestmark = pytest.mark.skipif(not POSTGRES_URL, reason="defina POSTGRES_URL para os testes no PostgreSQL")
 BANCO = "nivelo_concorrencia"
 
 
 @pytest.fixture(scope="module")
-def motor():
-    import subprocess
-    import sys
-
+def motores():
     from sqlalchemy import create_engine
 
-    with create_engine(MARIADB_URL).begin() as c:
-        c.exec_driver_sql(f"DROP DATABASE IF EXISTS {BANCO}")
-        c.exec_driver_sql(f"CREATE DATABASE {BANCO} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-    env = {**os.environ, "DATABASE_URL": f"{MARIADB_URL}/{BANCO}", "SECRET_KEY": "teste"}
-    r = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=PASTAS["api"], env=env, capture_output=True, text=True
-    )
-    assert r.returncode == 0, r.stderr[-2000:]
-    engine = create_engine(f"{MARIADB_URL}/{BANCO}", pool_size=4)
-    yield engine
-    engine.dispose()
-    with create_engine(MARIADB_URL).begin() as c:
-        c.exec_driver_sql(f"DROP DATABASE IF EXISTS {BANCO}")
+    criar_banco(BANCO)
+    migrar(BANCO, PASTAS["api"], "nivelo_api")
+    api = motor_com_role(BANCO, "nivelo_api", pool_size=4)
+    dono = create_engine(f"{POSTGRES_URL.rstrip('/')}/{BANCO}", connect_args={"options": "-c search_path=api"})
+    yield api, dono
+    api.dispose()
+    dono.dispose()
+    apagar_banco(BANCO)
 
 
-def _corrida(motor, ja_tem_assinatura):
+def _corrida(motores, ja_tem_assinatura):
+    motor, dono = motores
     from test_backend_proxy import setup_api_app
 
     setup_api_app()  # garante o pacote app da API
@@ -58,7 +53,7 @@ def _corrida(motor, ja_tem_assinatura):
 
     empresa = EmpresaId(uuid.uuid4())
     if ja_tem_assinatura:
-        with motor.begin() as c:
+        with dono.begin() as c:  # preparação do teste, sem RLS
             c.execute(
                 text("INSERT INTO assinaturas (empresa_id, plano, status) VALUES (:e, 'free', 'active')"),
                 {"e": str(empresa.valor)},
@@ -87,7 +82,7 @@ def _corrida(motor, ja_tem_assinatura):
         t.start()
     for t in threads:
         t.join(timeout=60)
-    with motor.connect() as c:
+    with dono.connect() as c:
         gravadas = c.execute(
             text("SELECT COUNT(*) FROM obras WHERE empresa_id = :e"), {"e": str(empresa.valor)}
         ).scalar()
@@ -95,19 +90,19 @@ def _corrida(motor, ja_tem_assinatura):
 
 
 @pytest.mark.parametrize("ja_tem_assinatura", [True, False], ids=["assinatura-existente", "assinatura-a-criar"])
-def test_duas_criacoes_simultaneas_no_free_so_uma_passa(motor, ja_tem_assinatura):
+def test_duas_criacoes_simultaneas_no_free_so_uma_passa(motores, ja_tem_assinatura):
     for _ in range(5):
-        resultados, gravadas = _corrida(motor, ja_tem_assinatura)
+        resultados, gravadas = _corrida(motores, ja_tem_assinatura)
         assert resultados == ["402", "criou"] and gravadas == 1
 
 
-def test_read_committed_vale_so_na_transacao_do_comando(motor):
-    """ADR 011: a unidade de trabalho pede READ COMMITTED na própria conexão; a conexão volta ao
-    pool no isolamento padrão e as consultas fora do comando continuam em REPEATABLE READ."""
+def test_comando_roda_em_read_committed_com_o_tenant_no_banco(motores):
+    """ADR 011: a transação do comando roda em READ COMMITTED (o padrão do PostgreSQL), e a
+    sessão leva o tenant ao banco no início da transação (ADR 016)."""
     from test_backend_proxy import setup_api_app
 
     setup_api_app()
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import text
     from sqlalchemy.orm import Session
 
     from app.assinaturas.infrastructure.direitos import ConsultaDireitosSQL
@@ -115,16 +110,10 @@ def test_read_committed_vale_so_na_transacao_do_comando(motor):
     from app.shared.domain.ids import EmpresaId
     from app.shared.infrastructure.tenancy import definir_tenant
 
-    # Uma conexão só no pool: a consulta depois do comando reaproveita a mesma conexão
-    um_so = create_engine(motor.url, pool_size=1, max_overflow=0)
-    isolamento = text("SELECT @@transaction_isolation")
+    motor, _ = motores
     empresa = EmpresaId(uuid.uuid4())
-    try:
-        with Session(um_so) as s:
-            definir_tenant(s, empresa.valor)
-            with UnidadeDeTrabalhoDeObrasSQL(s, empresa, ConsultaDireitosSQL(s)):
-                assert s.scalar(isolamento) == "READ-COMMITTED"
-        with Session(um_so) as s:
-            assert s.scalar(isolamento) == "REPEATABLE-READ"
-    finally:
-        um_so.dispose()
+    with Session(motor) as s:
+        definir_tenant(s, empresa.valor)
+        with UnidadeDeTrabalhoDeObrasSQL(s, empresa, ConsultaDireitosSQL(s)):
+            assert s.scalar(text("SHOW transaction_isolation")) == "read committed"
+            assert s.scalar(text("SELECT current_setting('app.empresa_id')")) == str(empresa.valor)

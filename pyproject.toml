@@ -62,7 +62,7 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 markers = [
     "mailpit: e-mail de verdade pelo adaptador SMTP até o Mailpit (exige MAILPIT_URL)",
-    "mariadb: tenancy, política de plano e constraints; rodam também no MariaDB (NIVELO_TESTES_NO_MARIADB=1)",
+    "postgres: tenancy, política de plano e constraints; rodam também no PostgreSQL (NIVELO_TESTES_NO_POSTGRES=1)",
 ]
 
 [tool.importlinter]
