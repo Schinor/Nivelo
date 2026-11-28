@@ -31,6 +31,8 @@ class EmpresaIn(BaseModel):
     nome: str = Field(min_length=2, max_length=160, description="Nome da empresa ou nome profissional")
     tipo_pessoa: TipoPessoa = "PF"
     documento: str | None = Field(default=None, description="CPF (PF) ou CNPJ (PJ), opcional")
+    # Posto pela API a partir do cookie: o refresh gira junto, já com a empresa nova (ADR 018)
+    refresh_token: str | None = None
 
     @field_validator("nome")
     @classmethod
@@ -85,6 +87,16 @@ class TokenOut(BaseModel):
     token_type: str = "bearer"
     user: UsuarioOut
     contexto: ContextoOut | None = None
+    # Só entre o auth-service e a API: a API tira daqui e põe no cookie HttpOnly (ADR 018)
+    refresh_token: str | None = None
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=20, max_length=200)
+
+
+class LogoutOut(BaseModel):
+    usuario_id: int | None = None
 
 
 class CadastroOut(BaseModel):
@@ -109,6 +121,8 @@ class VinculoOut(BaseModel):
 
 class EmpresaAtivaIn(BaseModel):
     empresa_id: uuid.UUID
+    # Posto pela API a partir do cookie: o refresh gira junto, já com a empresa nova (ADR 018)
+    refresh_token: str | None = None
 
 
 class MembroDaEquipeOut(BaseModel):

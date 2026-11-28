@@ -5,8 +5,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
-    # 2 h, sem refresh token até 13/11 (docs/adr/005)
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    # 15 min, com refresh token rotativo (docs/adr/018)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     PORT: int = 8001
 
     # SMTP (docs/adr/014): Mailpit no dev e no CI, relay do Brevo em produção.

@@ -21,6 +21,13 @@ from app.core.api_responses import (
 from app.core.database import get_db
 from app.dependencies import current_user, exigir_admin
 from app.models.perfil import Perfil
+from app.routes.sessao import (
+    apagar_refresh,
+    cabecalhos_do_cliente,
+    exigir_origem_do_front,
+    guardar_refresh,
+    refresh_do_cookie,
+)
 from app.schemas.identidade import (
     CadastroIn,
     CadastroOut,
@@ -42,6 +49,7 @@ from app.schemas.usuario import (
 )
 from app.services import storage
 from app.shared.api.autenticacao import requer_papel
+from app.shared.api.problem_details import problema
 from app.shared.application.contexto import TenantContext
 from app.shared.domain.ids import EmpresaId
 
@@ -108,21 +116,28 @@ async def listar_equipe(request: Request, _ctx: TenantContext = Depends(requer_p
     status_code=status.HTTP_201_CREATED,
     responses={**UNAUTHORIZED, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def criar_empresa(payload: EmpresaIn, request: Request, db: Session = Depends(get_db)):
-    """Nova empresa com o usuário logado como dono. Funciona com token sem tenant. Nasce no Free."""
+async def criar_empresa(payload: EmpresaIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Nova empresa com o usuário logado como dono. Funciona com token sem tenant. Nasce no Free.
+    O refresh do cookie gira junto, já com a empresa nova (ADR 018)."""
+    _repassar_token(request)
+    corpo = {**payload.model_dump(mode="json"), "refresh_token": refresh_do_cookie(request)}
     resposta = await forward_request(
-        "POST", "/empresas", json_data=payload.model_dump(mode="json"), headers=_repassar_token(request)
+        "POST", "/empresas", json_data=corpo, headers=cabecalhos_do_cliente(request, com_token=True)
     )
     _assinatura_free(db, resposta.get("empresa", {}).get("id"))
-    return resposta
+    return guardar_refresh(response, resposta)
 
 
 @router.post("/empresa-ativa", response_model=TokenOut, responses={**UNAUTHORIZED, **AUTH_SERVICE_INDISPONIVEL})
-async def trocar_empresa_ativa(payload: EmpresaAtivaIn, request: Request):
-    """Troca a empresa ativa: confere o vínculo e devolve um token novo."""
-    return await forward_request(
-        "POST", "/empresa-ativa", json_data=payload.model_dump(mode="json"), headers=_repassar_token(request)
+async def trocar_empresa_ativa(payload: EmpresaAtivaIn, request: Request, response: Response):
+    """Troca a empresa ativa: confere o vínculo e devolve um token novo. O refresh do cookie gira
+    junto, então o próximo refresh continua na empresa nova (ADR 018)."""
+    _repassar_token(request)
+    corpo = {**payload.model_dump(mode="json"), "refresh_token": refresh_do_cookie(request)}
+    resposta = await forward_request(
+        "POST", "/empresa-ativa", json_data=corpo, headers=cabecalhos_do_cliente(request, com_token=True)
     )
+    return guardar_refresh(response, resposta)
 
 
 @router.post(
@@ -132,14 +147,17 @@ async def trocar_empresa_ativa(payload: EmpresaAtivaIn, request: Request):
 )
 async def login(
     request: Request,
+    response: Response,
     background: BackgroundTasks,
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
+    """Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018)."""
     try:
         resposta = await forward_request(
             "POST",
             "/login",
             data={"username": form_data.username, "password": form_data.password},
+            headers=cabecalhos_do_cliente(request),
         )
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
@@ -157,7 +175,39 @@ async def login(
         request,
         usuario_id=(resposta.get("user") or {}).get("id"),
     )
-    return resposta
+    return guardar_refresh(response, resposta)
+
+
+@router.post(
+    "/refresh",
+    response_model=TokenOut,
+    responses={
+        401: {"description": "Sem sessão, ou sessão expirada, revogada ou reusada"},
+        403: {"description": "Origem não permitida"},
+        **AUTH_SERVICE_INDISPONIVEL,
+    },
+)
+async def refresh(request: Request, response: Response):
+    """Troca o refresh do cookie por um novo e devolve um access token novo. Só de uma página
+    do Nivelo (Origin). Recusado, o cookie é apagado."""
+    exigir_origem_do_front(request)
+    token = refresh_do_cookie(request)
+    if not token:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sem sessão. Entre de novo.")
+    try:
+        resposta = await forward_request(
+            "POST", "/refresh", json_data={"refresh_token": token}, headers=cabecalhos_do_cliente(request)
+        )
+    except HTTPException as erro:
+        if erro.status_code == status.HTTP_401_UNAUTHORIZED:
+            # O 401 vira resposta com o cookie apagado (o HTTPException descartaria o Set-Cookie)
+            negada = problema(
+                request, 401, "Sessão expirada. Entre de novo.", type_="https://nivelo/erros/sessao-expirada"
+            )
+            apagar_refresh(negada)
+            return negada
+        raise
+    return guardar_refresh(response, resposta)
 
 
 @router.post(
@@ -170,9 +220,18 @@ async def logout(
     background: BackgroundTasks,
     user: dict = Depends(current_user),
 ):
-    """Registra o logout na trilha de auditoria. O JWT é stateless, então nada é invalidado."""
+    """Revoga a família do refresh do cookie (ADR 018), apaga o cookie e registra na auditoria.
+    O access token em uso expira sozinho em até 15 min."""
+    token = refresh_do_cookie(request)
+    if token:
+        try:
+            await forward_request("POST", "/logout", json_data={"refresh_token": token})
+        except HTTPException:
+            logger.warning("logout: não foi possível revogar o refresh no auth-service")
     background.add_task(log_client.registrar, "logout", request, usuario_id=user["id"])
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    resposta = Response(status_code=status.HTTP_204_NO_CONTENT)
+    apagar_refresh(resposta)
+    return resposta
 
 
 @router.get("/me", response_model=UsuarioOut, responses={**UNAUTHORIZED, **AUTH_SERVICE_INDISPONIVEL})

@@ -1,11 +1,12 @@
 import logging
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import sessoes
 from app.core.api_responses import (
     CREDENCIAIS_INVALIDAS,
     RESET_TOKEN_INVALIDO,
@@ -17,7 +18,7 @@ from app.core.email import send_boas_vindas_email, send_password_reset_email
 from app.core.security import get_current_user, hash_password, verify_password
 from app.models.usuario import Usuario
 from app.repositories import identidade_repo, reset_token_repo, usuario_repo
-from app.routes.identidade import DOCUMENTO_EM_USO, resposta_de_token
+from app.routes.identidade import CABECALHO_USER_AGENT, DOCUMENTO_EM_USO, resposta_de_token
 from app.schemas.auth import (
     ForgotPasswordRequest,
     ForgotPasswordResponse,
@@ -25,7 +26,7 @@ from app.schemas.auth import (
     ResetPasswordResponse,
     ValidateTokenResponse,
 )
-from app.schemas.identidade import CadastroIn, CadastroOut, TokenOut
+from app.schemas.identidade import CadastroIn, CadastroOut, LogoutOut, RefreshIn, TokenOut
 from app.schemas.usuario import ConsentimentoIn, UsuarioOut
 
 logger = logging.getLogger("auth-service.auth")
@@ -88,8 +89,13 @@ def cadastro(payload: CadastroIn, background: BackgroundTasks, db: Session = Dep
 
 
 @router.post("/login", response_model=TokenOut, responses={**CREDENCIAIS_INVALIDAS})
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    """Escolhe o vínculo ativo mais recente. Sem vínculo, o token sai sem tenant."""
+def login(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+    user_agent: str | None = Header(default=None, alias=CABECALHO_USER_AGENT),
+):
+    """Escolhe o vínculo ativo mais recente. Sem vínculo, o token sai sem tenant. Abre uma
+    família de refresh tokens (ADR 018)."""
     usuario = usuario_repo.get_by_email(db, form_data.username)
     if not usuario or not verify_password(form_data.password, usuario.senha_hash):
         raise HTTPException(
@@ -97,7 +103,31 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="E-mail ou senha incorretos",
         )
     vinculo = None if usuario.admin_plataforma else identidade_repo.vinculo_para_login(db, usuario.id)
-    return resposta_de_token(usuario, vinculo)
+    return resposta_de_token(usuario, vinculo, sessoes.emitir(db, usuario, vinculo, user_agent))
+
+
+SESSAO_EXPIRADA = "Sessão expirada. Entre de novo."
+
+
+@router.post("/refresh", response_model=TokenOut, responses={401: {"description": SESSAO_EXPIRADA}})
+def refresh(
+    payload: RefreshIn,
+    db: Session = Depends(get_db),
+    user_agent: str | None = Header(default=None, alias=CABECALHO_USER_AGENT),
+):
+    """Troca o refresh por um novo (rotação) e devolve um access token novo. Reusar um refresh já
+    trocado revoga a família inteira; vínculo desativado também derruba a sessão."""
+    try:
+        girada = sessoes.girar(db, payload.refresh_token, user_agent)
+    except sessoes.RefreshInvalido:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, SESSAO_EXPIRADA) from None
+    return resposta_de_token(girada.usuario, girada.vinculo, girada.refresh_token)
+
+
+@router.post("/logout", response_model=LogoutOut)
+def logout(payload: RefreshIn, db: Session = Depends(get_db)):
+    """Revoga a família do refresh: as rotações seguintes deste login deixam de valer."""
+    return LogoutOut(usuario_id=sessoes.revogar_familia(db, payload.refresh_token))
 
 
 @router.get("/me", response_model=UsuarioOut, responses={**UNAUTHORIZED})
@@ -206,6 +236,8 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Este link de recuperação já foi utilizado anteriormente.",
         )
-    usuario_repo.update_password(db, usuario, payload.nova_senha)  # o commit grava os dois
+    # Senha nova derruba todas as sessões abertas (ADR 018); o commit do update grava tudo junto
+    sessoes.revogar_do_usuario(db, usuario.id)
+    usuario_repo.update_password(db, usuario, payload.nova_senha)
 
     return {"message": "Senha redefinida com sucesso! Você já pode fazer login com a nova senha."}

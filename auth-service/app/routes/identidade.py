@@ -5,10 +5,11 @@ Um token sem tenant (usuário sem vínculo) só serve aqui: listar vínculos e c
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import sessoes
 from app.core.api_responses import UNAUTHORIZED
 from app.core.database import get_db
 from app.core.security import SessaoAtual, emitir_token, sessao_atual
@@ -30,7 +31,10 @@ router = APIRouter(tags=["identidade"])
 DOCUMENTO_EM_USO = "Já existe uma empresa com este CPF/CNPJ"
 
 
-def resposta_de_token(usuario, vinculo) -> dict:
+CABECALHO_USER_AGENT = "X-Cliente-User-Agent"
+
+
+def resposta_de_token(usuario, vinculo, refresh_token: str | None = None) -> dict:
     contexto = None
     if vinculo is not None:
         contexto = ContextoOut(empresa_id=vinculo.empresa_id, empresa_nome=vinculo.empresa.nome, papel=vinculo.papel)
@@ -39,7 +43,21 @@ def resposta_de_token(usuario, vinculo) -> dict:
         "token_type": "bearer",
         "user": UsuarioOut.model_validate(usuario),
         "contexto": contexto,
+        "refresh_token": refresh_token,
     }
+
+
+def girar_para(db: Session, sessao: SessaoAtual, refresh_token: str | None, vinculo, user_agent: str | None):
+    """Troca de empresa com refresh: gira já com a empresa nova. Sem refresh, só o access token."""
+    if not refresh_token:
+        return resposta_de_token(sessao.usuario, vinculo)
+    try:
+        girada = sessoes.girar(
+            db, refresh_token, user_agent, empresa_id=vinculo.empresa_id, usuario_id=sessao.usuario.id
+        )
+    except sessoes.RefreshInvalido:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sessão expirada. Entre de novo.") from None
+    return resposta_de_token(girada.usuario, girada.vinculo, girada.refresh_token)
 
 
 @router.get("/vinculos", response_model=list[VinculoOut], responses={**UNAUTHORIZED})
@@ -63,7 +81,12 @@ def listar_vinculos(sessao: SessaoAtual = Depends(sessao_atual), db: Session = D
     status_code=status.HTTP_201_CREATED,
     responses={**UNAUTHORIZED, 403: {"description": "Admin da plataforma não cria empresa"}, 409: {}},
 )
-def criar_empresa(payload: EmpresaIn, sessao: SessaoAtual = Depends(sessao_atual), db: Session = Depends(get_db)):
+def criar_empresa(
+    payload: EmpresaIn,
+    sessao: SessaoAtual = Depends(sessao_atual),
+    db: Session = Depends(get_db),
+    user_agent: str | None = Header(default=None, alias=CABECALHO_USER_AGENT),
+):
     """Cria uma empresa com o usuário logado como `dono` e devolve um token com ela ativa."""
     usuario = sessao.usuario
     if usuario.admin_plataforma:
@@ -78,7 +101,8 @@ def criar_empresa(payload: EmpresaIn, sessao: SessaoAtual = Depends(sessao_atual
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, DOCUMENTO_EM_USO)
-    return {**resposta_de_token(usuario, vinculo), "empresa": EmpresaOut.model_validate(vinculo.empresa)}
+    resposta = girar_para(db, sessao, payload.refresh_token, vinculo, user_agent)
+    return {**resposta, "empresa": EmpresaOut.model_validate(vinculo.empresa)}
 
 
 @router.post(
@@ -87,16 +111,20 @@ def criar_empresa(payload: EmpresaIn, sessao: SessaoAtual = Depends(sessao_atual
     responses={**UNAUTHORIZED, 403: {"description": "Vínculo desativado"}, 404: {"description": "Sem vínculo"}},
 )
 def trocar_empresa_ativa(
-    payload: EmpresaAtivaIn, sessao: SessaoAtual = Depends(sessao_atual), db: Session = Depends(get_db)
+    payload: EmpresaAtivaIn,
+    sessao: SessaoAtual = Depends(sessao_atual),
+    db: Session = Depends(get_db),
+    user_agent: str | None = Header(default=None, alias=CABECALHO_USER_AGENT),
 ):
-    """Confere o vínculo com a empresa pedida e emite um token novo com ela ativa."""
+    """Confere o vínculo com a empresa pedida e emite um token novo com ela ativa. Com o refresh,
+    ele gira junto: o próximo refresh continua na empresa nova (ADR 018)."""
     vinculo = identidade_repo.vinculo(db, sessao.usuario.id, uuid.UUID(str(payload.empresa_id)))
     if vinculo is None:
         # Não revela se a empresa existe
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Empresa não encontrada")
     if not vinculo.ativo:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu vínculo com esta empresa foi desativado")
-    return resposta_de_token(sessao.usuario, vinculo)
+    return girar_para(db, sessao, payload.refresh_token, vinculo, user_agent)
 
 
 @router.get(

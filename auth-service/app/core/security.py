@@ -81,7 +81,7 @@ class SessaoAtual:
 
 
 def emitir_token(usuario, vinculo=None) -> str:
-    """JWT do Padrão B (ADR 005): sub, nome, email, admin e o contexto do vínculo ativo.
+    """JWT do Padrão B (ADR 005 e 018, 15 min): sub, nome, email, admin e o contexto do vínculo ativo.
 
     Sem vínculo (usuário que ainda não tem empresa, ou admin da plataforma), `empresa_id` e
     `papel` vão nulos: é o token sem tenant, que só cria empresa e lista vínculos.

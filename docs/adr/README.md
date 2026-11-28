@@ -8,7 +8,7 @@ Uma página por decisão: contexto, decisão e consequências. Uma decisão nova
 | [002](002-arquitetura-hexagonal.md) | Arquitetura hexagonal em cada contexto da API | Aceito |
 | [003](003-outbox-para-eventos.md) | Outbox transacional para os eventos de auditoria | Aceito |
 | [004](004-tenancy-por-coluna-e-vinculos.md) | Tenancy por coluna, com usuário global e vínculos | Aceito |
-| [005](005-jwt-padrao-b-validade-2h.md) | JWT validado localmente (Padrão B), validade de 2 h | Aceito |
+| [005](005-jwt-padrao-b-validade-2h.md) | JWT validado localmente (Padrão B), validade de 2 h | Substituído pelo 018 |
 | [006](006-402-para-limite-de-plano.md) | 402 Payment Required para limite de plano | Aceito |
 | [007](007-remocao-do-material-da-p1.md) | Remoção do material da P1 deste repositório | Aceito |
 | [008](008-alembic-com-sql-exportado.md) | Alembic por serviço, com SQL exportado em `db/` | Aceito |
@@ -21,3 +21,4 @@ Uma página por decisão: contexto, decisão e consequências. Uma decisão nova
 | [015](015-envio-de-email-pela-outbox.md) | Envio de e-mail pela outbox, com novas tentativas | Proposto |
 | [016](016-postgresql-com-rls.md) | PostgreSQL 16 com Row-Level Security | Aceito |
 | [017](017-vps-propria.md) | VPS própria no lugar da stack do professor | Aceito |
+| [018](018-refresh-token-rotativo.md) | Access token de 15 min e refresh token rotativo | Aceito |

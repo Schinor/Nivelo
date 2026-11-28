@@ -1,6 +1,6 @@
 # ADR 005 — JWT validado localmente (Padrão B), validade de 2 h
 
-- **Status:** aceito
+- **Status:** substituído pelo ADR 018 (28/11/2026)
 - **Data:** 02/11/2026
 
 ## Contexto
