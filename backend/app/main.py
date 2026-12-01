@@ -29,6 +29,7 @@ from app.core.database import SessaoDoSistema, SessionLocal
 from app.dependencies import auditar_acesso_negado
 from app.obras.api.convites import router as convites_router
 from app.obras.api.diarios import router as diarios_router
+from app.obras.api.logo import router as logo_router
 from app.obras.api.rotas import router as obras_router
 from app.obras.infrastructure.uso_do_plano import UsoDoPlanoSQL
 from app.routes.auth import router as auth_router
@@ -108,6 +109,7 @@ app.include_router(obras_router)
 app.include_router(assinaturas_router)
 app.include_router(diarios_router)
 app.include_router(convites_router)
+app.include_router(logo_router)
 app.include_router(logs_router)
 app.include_router(admin_router)
 app.include_router(perfis_router)

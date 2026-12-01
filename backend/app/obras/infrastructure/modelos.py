@@ -159,3 +159,18 @@ class ComentarioModel(TemEmpresa, Base):
     autor_id: Mapped[int] = mapped_column(Integer, nullable=False)
     texto: Mapped[str] = mapped_column(Text, nullable=False)
     criado_em: Mapped[datetime] = mapped_column(MomentoUTC(), nullable=False, server_default=func.now())
+
+
+class LogoDaEmpresaModel(TemEmpresa, Base):
+    """O logo que sai no relatório do plano Construtora. Um por empresa."""
+
+    __tablename__ = "logos_de_empresa"
+    __table_args__ = (UniqueConstraint("object_key", name="uq_logos_de_empresa_object_key"),)
+
+    empresa_id: Mapped[uuid.UUID] = mapped_column(UUIDNativo(), primary_key=True)
+    object_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    tamanho_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    enviado_por: Mapped[int] = mapped_column(Integer, nullable=False)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        MomentoUTC(), nullable=False, server_default=func.now(), onupdate=func.now()
+    )

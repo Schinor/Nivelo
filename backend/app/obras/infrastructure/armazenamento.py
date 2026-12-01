@@ -48,3 +48,16 @@ class ArmazenamentoNoGarage:
 
     def apagar(self, chave: str) -> None:
         storage.apagar_objeto(chave)
+
+    def ler(self, chave: str) -> bytes | None:
+        """O conteúdo do objeto (para o relatório em PDF); None se ele não existe."""
+        try:
+            resposta = storage.get_client().get_object(Bucket=storage.STORAGE_BUCKET, Key=chave)
+        except ClientError as erro:
+            if erro.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return None
+            raise
+        return bytes(resposta["Body"].read())
+
+    def enviar(self, chave: str, dados: bytes, content_type: str) -> None:
+        storage.enviar_objeto(chave, dados, content_type)

@@ -44,6 +44,10 @@ def armazenamento_de_fotos() -> ArmazenamentoDeFotos:
     return ArmazenamentoNoGarage()
 
 
+def armazenamento_do_logo() -> ArmazenamentoNoGarage:
+    return ArmazenamentoNoGarage()
+
+
 def historico_da_obra() -> HistoricoDaObra:
     return HistoricoViaLogService()
 

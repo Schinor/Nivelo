@@ -56,6 +56,11 @@ class Direitos:
     max_membros_equipe: int | None  # dono + encarregados
     logo_no_relatorio: bool
 
+    @property
+    def selo_do_nivelo_no_relatorio(self) -> bool:
+        """O rodapé "feito com Nivelo" sai só no plano que leva a marca da empresa no relatório."""
+        return not self.logo_no_relatorio
+
 
 DIREITOS_DO_PLANO: dict[Plano, Direitos] = {
     Plano.FREE: Direitos(max_obras_ativas=1, max_fotos_por_obra=30, max_membros_equipe=2, logo_no_relatorio=False),
@@ -110,6 +115,27 @@ class LimiteDoPlanoExcedido(ErroDeDominio):
             "atual": self.atual,
             "plano_atual": self.plano_atual.value,
             "plano_sugerido": self.plano_sugerido.value if self.plano_sugerido else None,
+            "acao": "/assinatura",
+        }
+
+
+class RecursoForaDoPlano(ErroDeDominio):
+    """O recurso não existe no plano atual (não é um limite de quantidade): 402 com o plano
+    que libera o recurso."""
+
+    codigo = "plano-recurso-indisponivel"
+    status = 402
+
+    def __init__(self, *, mensagem: str, plano_atual: Plano, plano_necessario: Plano):
+        super().__init__(mensagem)
+        self.titulo = f"Recurso fora do plano {plano_atual.rotulo}"
+        self.plano_atual = plano_atual
+        self.plano_necessario = plano_necessario
+
+    def extras(self) -> dict[str, object]:
+        return {
+            "plano_atual": self.plano_atual.value,
+            "plano_sugerido": self.plano_necessario.value,
             "acao": "/assinatura",
         }
 
@@ -175,4 +201,17 @@ class PoliticaDePlano:
             atual=pessoas_na_equipe,
             plano_atual=efetivos.plano,
             plano_sugerido=sugerido,
+        )
+
+    @staticmethod
+    def exigir_logo_no_relatorio(efetivos: DireitosEfetivos) -> None:
+        if efetivos.direitos.logo_no_relatorio:
+            return
+        raise RecursoForaDoPlano(
+            mensagem=(
+                f"O logo da empresa no relatório é do plano Construtora, e a sua empresa está no"
+                f" {efetivos.plano.rotulo}. Assine o Construtora para usar o seu logo."
+            ),
+            plano_atual=efetivos.plano,
+            plano_necessario=Plano.CONSTRUTORA,
         )
