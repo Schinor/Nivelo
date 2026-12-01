@@ -51,6 +51,16 @@ class ContasDaPlataformaOut(BaseModel):
     usuarios: list[UsuarioDaPlataformaOut]
 
 
+class PessoaDaEmpresaOut(BaseModel):
+    id: int
+    nome: str
+
+
+class NomesDaEmpresaOut(BaseModel):
+    nome: str
+    pessoas: list[PessoaDaEmpresaOut]
+
+
 @router.post("/avisos/inadimplencia", response_model=AvisoDeInadimplenciaOut)
 def avisar_inadimplencia(payload: AvisoDeInadimplenciaIn, db: Session = Depends(get_db)):
     """Avisa os donos da empresa de que o pagamento da assinatura falhou."""
@@ -71,3 +81,20 @@ def contas_da_plataforma(db: Session = Depends(get_db)):
         empresas=[EmpresaDaPlataformaOut(id=e.id, nome=e.nome, usuario_ids=ids) for e, ids in empresas],
         usuarios=[UsuarioDaPlataformaOut(id=u.id, nome=u.nome, admin=u.admin) for u in usuarios],
     )
+
+
+@router.get(
+    "/empresas/{empresa_id}/nomes",
+    response_model=NomesDaEmpresaOut,
+    responses={404: {"description": "Empresa inexistente"}},
+)
+def nomes_da_empresa(empresa_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Nome da empresa e de quem já teve vínculo com ela, para o relatório em PDF. Sem e-mails.
+
+    A API pede só a empresa ativa do token de quem gera o relatório (nunca um id vindo do corpo
+    ou da URL dela)."""
+    achado = identidade_repo.nomes_da_empresa(db, empresa_id)
+    if achado is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa não encontrada")
+    empresa, usuarios = achado
+    return NomesDaEmpresaOut(nome=empresa.nome, pessoas=[PessoaDaEmpresaOut(id=u.id, nome=u.nome) for u in usuarios])

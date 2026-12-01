@@ -64,3 +64,18 @@ def equipe(db: Session, empresa_id: uuid.UUID) -> list[tuple[Vinculo, Usuario]]:
         .order_by(Vinculo.papel, Usuario.nome)
     )
     return [(v, u) for v, u in db.execute(consulta).unique()]
+
+
+def nomes_da_empresa(db: Session, empresa_id: uuid.UUID) -> tuple[Empresa, list[Usuario]] | None:
+    """A empresa e quem já teve vínculo com ela, ativo ou não: o relatório mostra o nome de quem
+    registrou um diário mesmo depois que a pessoa saiu da equipe."""
+    empresa = db.get(Empresa, empresa_id)
+    if empresa is None:
+        return None
+    consulta = (
+        select(Usuario)
+        .join(Vinculo, Vinculo.usuario_id == Usuario.id)
+        .where(Vinculo.empresa_id == empresa_id)
+        .order_by(Usuario.id)
+    )
+    return empresa, list(db.scalars(consulta))
