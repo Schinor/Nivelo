@@ -18,6 +18,7 @@ import { GaleriaComponent } from '../diarios/galeria.component';
 import { HistoricoDaObraComponent } from './historico-da-obra.component';
 import { ObrasService, StatusObra } from './obras.service';
 import { PessoasDaObraComponent } from './pessoas-da-obra.component';
+import { RelatorioDaObraComponent } from './relatorio-da-obra.component';
 
 type Aba = 'diarios' | 'fotos' | 'ocorrencias' | 'pessoas' | 'historico';
 
@@ -38,7 +39,7 @@ interface OcorrenciaDaObra {
 @Component({
   selector: 'app-obra-detalhe',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EstadoDeErroComponent, IconeComponent, GaleriaComponent, PessoasDaObraComponent, HistoricoDaObraComponent],
+  imports: [RouterLink, EstadoDeErroComponent, IconeComponent, GaleriaComponent, PessoasDaObraComponent, HistoricoDaObraComponent, RelatorioDaObraComponent],
   template: `
     <div class="pagina">
       <nav aria-label="Caminho" class="migalhas"><a routerLink="/obras">Obras</a><span aria-hidden="true">/</span><span>{{ obra()?.nome ?? '…' }}</span></nav>
@@ -138,6 +139,7 @@ interface OcorrenciaDaObra {
                       @if (diasSemDiario() !== null) { <div><dt>Dias sem diário</dt><dd>{{ diasSemDiario() }}</dd></div> }
                     </dl>
                   </div>
+                  <app-relatorio-da-obra [obraId]="o.id" />
                   @if (auth.ehDono()) {
                     <div class="cartao">
                       <strong class="titulo-lateral">Situação da obra</strong>

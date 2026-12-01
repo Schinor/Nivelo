@@ -152,6 +152,21 @@
         "title": "Body_enviar_foto",
         "type": "object"
       },
+      "Body_enviar_logo": {
+        "properties": {
+          "arquivo": {
+            "description": "JPEG, PNG ou WEBP de até 2 MB; vira PNG de até 600x200",
+            "format": "binary",
+            "title": "Arquivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arquivo"
+        ],
+        "title": "Body_enviar_logo",
+        "type": "object"
+      },
       "Body_login": {
         "properties": {
           "client_id": {
@@ -1525,6 +1540,24 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LogoOut": {
+        "properties": {
+          "expira_em_segundos": {
+            "title": "Expira Em Segundos",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expira_em_segundos"
+        ],
+        "title": "LogoOut",
         "type": "object"
       },
       "MembroDaEquipeOut": {
@@ -3063,7 +3096,7 @@
     },
     "/api/auth/empresa-ativa": {
       "post": {
-        "description": "Troca a empresa ativa: confere o vínculo e devolve um token novo.",
+        "description": "Troca a empresa ativa: confere o vínculo e devolve um token novo. O refresh do cookie gira\njunto, então o próximo refresh continua na empresa nova (ADR 018).",
         "operationId": "trocar_empresa_ativa",
         "requestBody": {
           "content": {
@@ -3134,7 +3167,7 @@
     },
     "/api/auth/empresas": {
       "post": {
-        "description": "Nova empresa com o usuário logado como dono. Funciona com token sem tenant. Nasce no Free.",
+        "description": "Nova empresa com o usuário logado como dono. Funciona com token sem tenant. Nasce no Free.\nO refresh do cookie gira junto, já com a empresa nova (ADR 018).",
         "operationId": "criar_empresa",
         "requestBody": {
           "content": {
@@ -3342,6 +3375,7 @@
     },
     "/api/auth/login": {
       "post": {
+        "description": "Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018).",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -3403,7 +3437,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "Registra o logout na trilha de auditoria. O JWT é stateless, então nada é invalidado.",
+        "description": "Revoga a família do refresh do cookie (ADR 018), apaga o cookie e registra na auditoria.\nO access token em uso expira sozinho em até 15 min.",
         "operationId": "logout",
         "parameters": [
           {
@@ -3579,6 +3613,44 @@
           }
         },
         "summary": "Trocar Consentimento",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "description": "Troca o refresh do cookie por um novo e devolve um access token novo. Só de uma página\ndo Nivelo (Origin). Recusado, o cookie é apagado.",
+        "operationId": "refresh",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem sessão, ou sessão expirada, revogada ou reusada"
+          },
+          "403": {
+            "description": "Origem não permitida"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Serviço de autenticação inacessível: ..."
+                }
+              }
+            },
+            "description": "auth-service inacessível"
+          }
+        },
+        "summary": "Refresh",
         "tags": [
           "auth"
         ]
@@ -4806,6 +4878,191 @@
         ]
       }
     },
+    "/api/empresa/logo": {
+      "delete": {
+        "description": "Tira o logo da empresa (vale em qualquer plano).",
+        "operationId": "apagar_logo",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apagar Logo",
+        "tags": [
+          "relatorio"
+        ]
+      },
+      "get": {
+        "description": "O logo da empresa ativa, por URL de leitura válida por 10 min.",
+        "operationId": "ver_logo",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "404": {
+            "description": "A empresa não enviou um logo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Logo",
+        "tags": [
+          "relatorio"
+        ]
+      },
+      "put": {
+        "description": "Envia ou troca o logo da empresa que sai no relatório (só o plano Construtora).",
+        "operationId": "enviar_logo",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enviar_logo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "Arquivo vazio"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "402": {
+            "description": "O logo no relatório é do plano Construtora (Problem Details com o plano sugerido)"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "413": {
+            "description": "Arquivo maior que 2 MB"
+          },
+          "415": {
+            "description": "Não é JPEG, PNG ou WEBP (conferido pelos bytes)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "description": "Object storage indisponível (o banco não muda)"
+          }
+        },
+        "summary": "Enviar Logo",
+        "tags": [
+          "relatorio"
+        ]
+      }
+    },
     "/api/fotos/{foto_id}": {
       "delete": {
         "description": "Dono e encarregado, só em rascunho. Remove a referência e o objeto do bucket.",
@@ -5861,6 +6118,91 @@
         "summary": "Remover Membro",
         "tags": [
           "obras"
+        ]
+      }
+    },
+    "/api/obras/{obra_id}/relatorio": {
+      "get": {
+        "description": "O RDO da obra no período, em PDF. Emite `relatorio.emitido` na auditoria.",
+        "operationId": "gerar_relatorio",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "obra_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Obra Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Primeiro dia do período (AAAA-MM-DD)",
+            "in": "query",
+            "name": "de",
+            "required": true,
+            "schema": {
+              "description": "Primeiro dia do período (AAAA-MM-DD)",
+              "format": "date",
+              "title": "De",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Último dia do período, incluído (AAAA-MM-DD); até 31 dias depois de `de`",
+            "in": "query",
+            "name": "ate",
+            "required": true,
+            "schema": {
+              "description": "Último dia do período, incluído (AAAA-MM-DD); até 31 dias depois de `de`",
+              "format": "date",
+              "title": "Ate",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "O PDF do relatório"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel sem permissão para a ação"
+          },
+          "404": {
+            "description": "Obra inexistente, removida, de outra empresa ou sem acesso"
+          },
+          "422": {
+            "description": "Período inválido: data final antes da inicial ou mais de 31 dias"
+          },
+          "503": {
+            "description": "O auth-service não respondeu (nomes da empresa e da equipe)"
+          }
+        },
+        "summary": "Gerar Relatorio",
+        "tags": [
+          "relatorio"
         ]
       }
     },
