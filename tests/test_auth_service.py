@@ -598,6 +598,38 @@ def test_contas_do_painel_trazem_so_vinculos_ativos_e_nenhum_email(interno):
     assert "@" not in resp.text
 
 
+def test_nomes_da_empresa_exigem_o_token_interno(interno):
+    url = "/internal/empresas/0190f3a0-0000-7000-8000-00000000000a/nomes"
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers={"X-Internal-Token": "errado"}).status_code == 401
+
+
+def test_nomes_da_empresa_trazem_quem_saiu_da_equipe_e_nenhum_email(interno):
+    from app.models.empresa import Vinculo
+
+    cadastro = _cadastrar("nomes-dono@exemplo.com", empresa="Nomes Obras").json()
+    empresa_id = cadastro["empresa"]["id"]
+    saiu_id, _ = _criar_e_logar("nomes-saiu@exemplo.com")
+    de_fora_id, _ = _criar_e_logar("nomes-de-fora@exemplo.com")
+    db = TestingSessionLocal()
+    db.add(Vinculo(usuario_id=saiu_id, empresa_id=uuid.UUID(empresa_id), papel="encarregado", ativo=False))
+    db.commit()
+    db.close()
+
+    resp = client.get(f"/internal/empresas/{empresa_id}/nomes", headers=interno)
+
+    assert resp.status_code == 200, resp.text
+    corpo = resp.json()
+    ids = {p["id"] for p in corpo["pessoas"]}
+    assert corpo["nome"] == "Nomes Obras" and saiu_id in ids and de_fora_id not in ids and len(ids) == 2
+    assert "@" not in resp.text
+
+
+def test_nomes_de_empresa_inexistente_respondem_404(interno):
+    resp = client.get("/internal/empresas/0190f3a0-0000-7000-8000-0000000000ff/nomes", headers=interno)
+    assert resp.status_code == 404
+
+
 def test_rotas_internas_desligadas_sem_token_configurado(monkeypatch, interno):
     from app.core.config import settings
 

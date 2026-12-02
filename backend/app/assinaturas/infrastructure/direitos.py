@@ -40,3 +40,6 @@ class ConsultaDireitosSQL:
         if assinatura is None:  # pragma: no cover - a linha acabou de ser gravada
             return direitos_efetivos(Plano.FREE, StatusAssinatura.ACTIVE)
         return direitos_efetivos(Plano(assinatura.plano), StatusAssinatura.de_texto(assinatura.status))
+
+    def obter(self, empresa_id: EmpresaId) -> DireitosEfetivos:
+        return RepositorioDeAssinaturasSQL(self._session).obter(empresa_id).efetivos

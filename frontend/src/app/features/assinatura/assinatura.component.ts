@@ -6,6 +6,7 @@ import { AvisosService } from '../../core/avisos.service';
 import { mensagemDe } from '../../core/http/erro-da-api';
 import { IconeComponent } from '../../shared/icone.component';
 import { AssinaturaService, PlanoPago } from './assinatura.service';
+import { LogoDaEmpresaComponent } from './logo-da-empresa.component';
 import { PLANOS, PlanoDeVitrine, plano as planoDeVitrine } from './planos';
 
 const INTERVALO_DA_CONFIRMACAO_MS = 2000;
@@ -35,7 +36,7 @@ interface Uso {
 @Component({
   selector: 'app-assinatura',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconeComponent],
+  imports: [IconeComponent, LogoDaEmpresaComponent],
   template: `
     <div class="pagina">
       <header class="cabecalho">
@@ -97,6 +98,10 @@ interface Uso {
             <button type="button" class="btn btn-contorno esquerda" (click)="gerenciar()" [disabled]="redirecionando()">Gerenciar assinatura</button>
           }
         </section>
+      }
+
+      @if (auth.ehDono() && dados(); as d) {
+        <app-logo-da-empresa [liberado]="d.direitos.logo_no_relatorio" />
       }
 
       <section aria-labelledby="planos-t" class="secao">

@@ -11,12 +11,15 @@ from sqlalchemy.orm import Session
 
 from app.obras.application.consultas import HistoricoDaObra
 from app.obras.application.portas import ArmazenamentoDeFotos, EquipeDaEmpresa
+from app.obras.application.relatorio import ConsultaDeNomes, RenderizadorDeRelatorio
 from app.obras.domain.erros import DiarioNaoEncontrado, FotoNaoEncontrada, ObraNaoEncontrada
 from app.obras.infrastructure.armazenamento import ArmazenamentoNoGarage
 from app.obras.infrastructure.consultas import de_outra_empresa
 from app.obras.infrastructure.equipe import EquipeViaAuthService
 from app.obras.infrastructure.historico import HistoricoViaLogService
 from app.obras.infrastructure.modelos import DiarioFotoModel, DiarioModel, ObraModel
+from app.obras.infrastructure.nomes import NomesViaAuthService
+from app.obras.infrastructure.relatorio_pdf import RenderizadorWeasyPrint
 from app.obras.infrastructure.unidade_de_trabalho import UnidadeDeTrabalhoDeObrasSQL
 from app.shared.api.autenticacao import tenant
 from app.shared.api.request_id import obter_request_id
@@ -42,6 +45,18 @@ def equipe_da_empresa(authorization: str = Header(default="")) -> EquipeDaEmpres
 
 def armazenamento_de_fotos() -> ArmazenamentoDeFotos:
     return ArmazenamentoNoGarage()
+
+
+def armazenamento_do_logo() -> ArmazenamentoNoGarage:
+    return ArmazenamentoNoGarage()
+
+
+def nomes_da_empresa() -> ConsultaDeNomes:
+    return NomesViaAuthService()
+
+
+def renderizador_de_relatorio() -> RenderizadorDeRelatorio:
+    return RenderizadorWeasyPrint(ArmazenamentoNoGarage())
 
 
 def historico_da_obra() -> HistoricoDaObra:

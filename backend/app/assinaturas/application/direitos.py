@@ -14,3 +14,8 @@ class ConsultaDireitos(Protocol):
         na transação corrente. Duas requisições simultâneas da mesma empresa ficam em fila até
         o commit, então contar e inserir depois disso não passa do limite."""
         ...
+
+    def obter(self, empresa_id: EmpresaId) -> DireitosEfetivos:
+        """Direitos efetivos sem travar a assinatura: para o que só lê o plano (ex.: o relatório),
+        que não pode segurar a trava enquanto trabalha."""
+        ...

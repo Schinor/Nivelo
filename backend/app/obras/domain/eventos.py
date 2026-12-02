@@ -56,6 +56,27 @@ class ObraRemovida(EventoDaObra):
 
 
 @dataclass(frozen=True, kw_only=True)
+class RelatorioEmitido(EventoDaObra):
+    """Alguém gerou o PDF do RDO da obra. O período e as contagens bastam para a auditoria."""
+
+    tipo: str = "relatorio.emitido"
+    de: date
+    ate: date
+    diarios: int
+    fotos: int
+    com_logo: bool
+
+    def dados(self) -> Dados:
+        return {
+            "de": self.de.isoformat(),
+            "ate": self.ate.isoformat(),
+            "diarios": self.diarios,
+            "fotos": self.fotos,
+            "com_logo": int(self.com_logo),
+        }
+
+
+@dataclass(frozen=True, kw_only=True)
 class MembroAdicionado(EventoDaObra):
     tipo: str = "obra.membro_adicionado"
     usuario_id: UsuarioId

@@ -143,6 +143,7 @@ TABELAS_DO_DOMINIO = {
     "assinaturas",
     "stripe_eventos",
     "outbox",
+    "logos_de_empresa",
 }
 
 
@@ -196,8 +197,16 @@ def test_baseline_do_dominio_tem_backoff_da_outbox_e_foto_apos_publicacao(domini
 
 
 def test_baseline_do_dominio_desce_e_sobe_de_novo(dominio):
-    alembic("api", dominio, "downgrade", "-1")
+    alembic("api", dominio, "downgrade", "base")
     assert not (TABELAS_DO_DOMINIO | {"perfis"}) & tabelas(dominio)
     alembic("api", dominio, "upgrade", "head")
     assert TABELAS_DO_DOMINIO | {"perfis"} <= tabelas(dominio)
     assert "Running upgrade" not in alembic("api", dominio, "upgrade", "head")
+
+
+def test_logos_de_empresa_descem_sem_levar_a_baseline(dominio):
+    alembic("api", dominio, "downgrade", "-1")
+    assert "logos_de_empresa" not in tabelas(dominio)
+    assert TABELAS_DO_DOMINIO - {"logos_de_empresa"} <= tabelas(dominio)
+    alembic("api", dominio, "upgrade", "head")
+    assert "logos_de_empresa" in tabelas(dominio)

@@ -9,6 +9,7 @@ O banco é o PostgreSQL 16, com um schema por serviço (`auth` e `api`) e RLS no
 | `001_dominio.sql` | **Gerado** a partir das baselines do Alembic (`0001_baseline_postgres` do auth-service e da API) por `scripts/exportar_sql.sh`: tabelas, índices, constraints, políticas `tenant_isolamento` e GRANTs de cada tabela. Não edite à mão: uma mudança no esquema começa por uma revisão do Alembic (ADR 008). |
 | `002_consentimento_marketing.sql` | **Gerado**: `usuarios.aceita_marketing`, `consentimento_em` e `consentimento_versao` (LGPD, Fase 16). |
 | `003_refresh_tokens.sql` | **Gerado**: `auth.refresh_tokens` (refresh rotativo, só o hash; ADR 018, Fase 17). |
+| `004_logos_de_empresa.sql` | **Gerado**: `api.logos_de_empresa` (logo do relatório no plano Construtora, com RLS; Fase 18). |
 | `900_seed_dev.sql` | Dados de desenvolvimento: 2 empresas, cada uma com dono, encarregado, cliente e uma obra, e 3 diários. Escrito à mão. **Nunca em produção.** |
 
 ## Banco novo

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>RDO · {{ c.obra.nome }} · {{ c.periodo.de|data }} a {{ c.periodo.ate|data }}</title>
+<meta name="author" content="{{ c.empresa }}">
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    @bottom-left { content: element(rodape); }
+    @bottom-right { content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #6b7280; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #1f2937; line-height: 1.4; }
+  h1 { font-size: 15pt; margin: 0; }
+  h2 { font-size: 11.5pt; margin: 0; }
+  .rodape { position: running(rodape); font-size: 8pt; color: #6b7280; }
+  .cabecalho { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1f2937; padding-bottom: 6pt; margin-bottom: 10pt; }
+  .cabecalho img { max-height: 18mm; max-width: 60mm; }
+  .empresa { font-size: 13pt; font-weight: bold; }
+  .titulo { text-align: right; }
+  .titulo .sub { color: #4b5563; }
+  table.ficha { width: 100%; border-collapse: collapse; margin-bottom: 10pt; }
+  table.ficha td { padding: 2pt 4pt; vertical-align: top; }
+  table.ficha td.rotulo { color: #6b7280; width: 26%; }
+  .resumo { background: #f3f4f6; padding: 5pt 8pt; margin-bottom: 12pt; }
+  .diario { border: 1px solid #d1d5db; padding: 8pt 10pt; margin-bottom: 10pt; break-inside: avoid-page; }
+  .diario .topo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4pt; }
+  .diario .autor { color: #4b5563; font-size: 8.5pt; }
+  .revisado { color: #92400e; background: #fef3c7; padding: 2pt 5pt; margin: 3pt 0; font-size: 8.5pt; }
+  .linha { margin: 2pt 0; }
+  .linha b { color: #374151; }
+  .texto { white-space: pre-wrap; margin: 2pt 0 4pt; }
+  table.ocorrencias { width: 100%; border-collapse: collapse; margin: 4pt 0; font-size: 8.5pt; }
+  table.ocorrencias th, table.ocorrencias td { border: 1px solid #e5e7eb; padding: 2pt 4pt; text-align: left; }
+  table.ocorrencias th { background: #f9fafb; }
+  .fotos { display: flex; flex-wrap: wrap; gap: 6pt; margin-top: 4pt; }
+  .foto { width: 48%; break-inside: avoid; }
+  .foto img { width: 100%; max-height: 70mm; object-fit: contain; border: 1px solid #e5e7eb; }
+  .foto .legenda { font-size: 8pt; color: #4b5563; }
+  .indisponivel { border: 1px dashed #9ca3af; color: #6b7280; padding: 14pt; text-align: center; font-size: 8pt; }
+  .vazio { color: #6b7280; font-style: italic; }
+</style>
+</head>
+<body>
+<div class="rodape">
+  Gerado em {{ c.gerado_em|momento }}{% if c.selo_do_nivelo %} · feito com Nivelo{% endif %}
+</div>
+
+<div class="cabecalho">
+  <div>
+    {% if logo %}<img src="{{ logo }}" alt="{{ c.empresa }}">{% else %}<div class="empresa">{{ c.empresa }}</div>{% endif %}
+  </div>
+  <div class="titulo">
+    <h1>Relatório Diário de Obra</h1>
+    <div class="sub">{{ c.periodo.de|data }} a {{ c.periodo.ate|data }}</div>
+  </div>
+</div>
+
+<table class="ficha">
+  <tr><td class="rotulo">Obra</td><td><b>{{ c.obra.nome }}</b></td></tr>
+  <tr><td class="rotulo">Endereço</td><td>{{ c.obra.logradouro }}, {{ c.obra.cidade }}/{{ c.obra.uf }}</td></tr>
+  <tr><td class="rotulo">Cliente</td><td>{{ c.obra.cliente_nome }}</td></tr>
+  <tr><td class="rotulo">Início e previsão de término</td><td>{{ c.obra.data_inicio|data }} a {{ c.obra.previsao_termino|data }}</td></tr>
+  <tr><td class="rotulo">Situação</td><td>{{ STATUS_DA_OBRA.get(c.obra.status, c.obra.status) }}</td></tr>
+  {% if logo %}<tr><td class="rotulo">Empresa</td><td>{{ c.empresa }}</td></tr>{% endif %}
+</table>
+
+<div class="resumo">
+  {{ c.diarios|length }} {{ "diário publicado" if c.diarios|length == 1 else "diários publicados" }}
+  em {{ c.periodo.dias }} {{ "dia" if c.periodo.dias == 1 else "dias" }}
+  · {{ c.fotos }} {{ "foto" if c.fotos == 1 else "fotos" }}
+</div>
+
+{% for d, fotos in diarios %}
+<div class="diario">
+  <div class="topo">
+    <h2>{{ d.data|data_com_dia }}</h2>
+    <span class="autor">Registrado por {{ c.autores.get(d.autor_id, "pessoa nº " ~ d.autor_id) }}</span>
+  </div>
+  {% for r in d.revisoes %}
+  <div class="revisado">revisado em {{ r.em|momento }}, motivo: {{ r.motivo }}</div>
+  {% endfor %}
+  <div class="linha">
+    <b>Clima:</b> manhã {{ TEMPO.get(d.clima_manha, "não registrado") if d.clima_manha else "não registrado" }},
+    tarde {{ TEMPO.get(d.clima_tarde, "não registrado") if d.clima_tarde else "não registrado" }}
+    · <b>Condição:</b> {{ CONDICAO.get(d.condicao, d.condicao) }}
+    · <b>Efetivo:</b> {{ d.efetivo }} {{ "pessoa" if d.efetivo == 1 else "pessoas" }}
+  </div>
+  <div class="linha"><b>Atividades</b></div>
+  <div class="texto">{{ d.atividades or "—" }}</div>
+  {% if d.observacoes %}
+  <div class="linha"><b>Observações</b></div>
+  <div class="texto">{{ d.observacoes }}</div>
+  {% endif %}
+  {% if d.ocorrencias %}
+  <table class="ocorrencias">
+    <tr><th>Ocorrência</th><th>Descrição</th><th>Impacto no prazo</th></tr>
+    {% for o in d.ocorrencias %}
+    <tr>
+      <td>{{ OCORRENCIA.get(o.tipo, o.tipo) }}</td>
+      <td>{{ o.descricao }}</td>
+      <td>{% if o.impacto_prazo_dias is none %}—{% else %}{{ o.impacto_prazo_dias }} {{ "dia" if o.impacto_prazo_dias == 1 else "dias" }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if fotos %}
+  <div class="fotos">
+    {% for f in fotos %}
+    <div class="foto">
+      {% if f.src %}<img src="{{ f.src }}" alt="Foto do diário">{% else %}<div class="indisponivel">Foto indisponível</div>{% endif %}
+      {% if f.legenda or f.adicionada_apos_publicacao %}
+      <div class="legenda">{{ f.legenda or "" }}{% if f.adicionada_apos_publicacao %}{% if f.legenda %} · {% endif %}anexada depois da publicação{% endif %}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+<p class="vazio">Nenhum diário publicado neste período.</p>
+{% endfor %}
+</body>
+</html>

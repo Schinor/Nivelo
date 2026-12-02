@@ -25,9 +25,11 @@ Os nomes abaixo valem para a conversa, o código do domínio, a API e as telas. 
 | **Publicar** | `DiarioPublicado` | Tornar o diário visível ao cliente. A partir daí ele vale como registro e não é sobrescrito. |
 | **Revisão** | `RevisaoDoDiario` | A alteração de um diário já publicado. Exige um motivo e guarda o retrato anterior, para que o histórico de prova continue íntegro. |
 | **Comentário** | `Comentario` | Uma mensagem num diário publicado, de qualquer membro da obra. |
+| **Relatório (RDO em PDF)** | `PeriodoDoRelatorio`, `RelatorioEmitido` | O PDF com os diários **publicados** de uma obra num período de até 31 dias, com as ocorrências, as fotos e a marca de cada revisão. Rascunho nunca entra, para nenhum papel. |
+| **Logo da empresa** | `logos_de_empresa` | A imagem da empresa no cabeçalho do relatório. É do plano Construtora; nos outros planos o rodapé leva "feito com Nivelo". |
 | **Plano** | `Plano` | O nível da assinatura da empresa: `free`, `pro` ou `construtora`. |
 | **Direitos** | `Direitos` | O que o plano permite: obras ativas, fotos por obra e tamanho da equipe. |
-| **Política de plano** | `PoliticaDePlano` | A regra que compara os direitos com o uso atual e recusa a ação que passaria do limite (`LimiteDoPlanoExcedido`). |
+| **Política de plano** | `PoliticaDePlano` | A regra que compara os direitos com o uso atual e recusa a ação que passaria do limite (`LimiteDoPlanoExcedido`) ou que pede um recurso de outro plano (`RecursoForaDoPlano`). |
 | **Assinatura ativa** | `assinaturas_ativas` | Assinatura de plano pago com status `active`. |
 | **MRR** | `mrr_centavos` | Receita recorrente mensal: a soma do valor mensal das assinaturas ativas. Hoje é de teste, porque o Stripe está em modo de teste. |
 | **Inadimplente** | `inadimplentes` | Empresa de plano pago com pagamento pendente (`past_due` ou `unpaid`). Fica com os direitos do Free. |

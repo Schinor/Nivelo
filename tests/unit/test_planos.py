@@ -90,3 +90,25 @@ def test_construtora_nao_tem_limite_de_equipe():
     from app.assinaturas.domain.planos import StatusAssinatura as S
 
     PoliticaDePlano.exigir_vaga_na_equipe(direitos_efetivos(Plano.CONSTRUTORA, S.ACTIVE), 500)
+
+
+# ── Logo no relatório (Fase 18): recurso do Construtora, não um limite ──────
+
+
+@pytest.mark.parametrize("plano", ["free", "pro"])
+def test_logo_fora_do_construtora_responde_402_sugerindo_o_construtora(p, plano):
+    with pytest.raises(p.RecursoForaDoPlano) as erro:
+        p.PoliticaDePlano.exigir_logo_no_relatorio(p.direitos_efetivos(p.Plano(plano), p.StatusAssinatura.ACTIVE))
+    assert erro.value.status == 402 and erro.value.codigo == "plano-recurso-indisponivel"
+    assert erro.value.extras() == {"plano_atual": plano, "plano_sugerido": "construtora", "acao": "/assinatura"}
+
+
+def test_construtora_em_dia_pode_usar_o_logo(p):
+    p.PoliticaDePlano.exigir_logo_no_relatorio(p.direitos_efetivos(p.Plano.CONSTRUTORA, p.StatusAssinatura.ACTIVE))
+
+
+def test_construtora_inadimplente_perde_o_logo(p):
+    with pytest.raises(p.RecursoForaDoPlano):
+        p.PoliticaDePlano.exigir_logo_no_relatorio(
+            p.direitos_efetivos(p.Plano.CONSTRUTORA, p.StatusAssinatura.PAST_DUE)
+        )
