@@ -34,7 +34,7 @@ known-first-party = ["app"]
 python_version = "3.12"
 mypy_path = "backend"
 explicit_package_bases = true
-packages = ["app.shared", "app.obras", "app.assinaturas", "app.admin"]
+packages = ["app.shared", "app.obras", "app.assinaturas", "app.admin", "app.privacidade"]
 warn_unused_configs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
@@ -44,7 +44,7 @@ check_untyped_defs = true
 
 # Regra do projeto: domínio em modo strict
 [[tool.mypy.overrides]]
-module = ["app.shared.domain.*", "app.obras.domain.*", "app.assinaturas.domain.*"]
+module = ["app.shared.domain.*", "app.obras.domain.*", "app.assinaturas.domain.*", "app.privacidade.domain.*"]
 strict = true
 
 # Código herdado alcançado por import (o health usa app.core): não é verificado até migrar.
@@ -72,13 +72,13 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Domínio puro: nenhum domain importa framework, banco, fila, S3 ou Stripe"
 type = "forbidden"
-source_modules = ["app.shared.domain", "app.obras.domain", "app.assinaturas.domain"]
+source_modules = ["app.shared.domain", "app.obras.domain", "app.assinaturas.domain", "app.privacidade.domain"]
 forbidden_modules = ["fastapi", "starlette", "sqlalchemy", "redis", "boto3", "botocore", "stripe", "httpx", "pydantic"]
 
 [[tool.importlinter.contracts]]
 name = "Domínio não importa o código herdado da API"
 type = "forbidden"
-source_modules = ["app.shared.domain", "app.obras.domain", "app.assinaturas.domain"]
+source_modules = ["app.shared.domain", "app.obras.domain", "app.assinaturas.domain", "app.privacidade.domain"]
 forbidden_modules = [
     "app.core",
     "app.clients",
@@ -94,7 +94,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "Camadas de cada contexto: api > infrastructure > application > domain"
 type = "layers"
-containers = ["app.shared", "app.obras", "app.assinaturas"]
+containers = ["app.shared", "app.obras", "app.assinaturas", "app.privacidade"]
 layers = ["api", "infrastructure", "application", "domain"]
 
 [[tool.importlinter.contracts]]
@@ -112,5 +112,11 @@ forbidden_modules = ["app.assinaturas.infrastructure", "app.assinaturas.api"]
 [[tool.importlinter.contracts]]
 name = "Contextos não dependem do painel admin"
 type = "forbidden"
-source_modules = ["app.shared", "app.obras", "app.assinaturas"]
+source_modules = ["app.shared", "app.obras", "app.assinaturas", "app.privacidade"]
 forbidden_modules = ["app.admin"]
+
+[[tool.importlinter.contracts]]
+name = "Só a privacidade conhece a privacidade: os outros contextos não dependem dela"
+type = "forbidden"
+source_modules = ["app.shared", "app.obras", "app.assinaturas", "app.admin"]
+forbidden_modules = ["app.privacidade"]

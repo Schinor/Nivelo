@@ -144,6 +144,8 @@ TABELAS_DO_DOMINIO = {
     "stripe_eventos",
     "outbox",
     "logos_de_empresa",
+    "exportacoes",
+    "exclusoes_de_empresa",
 }
 
 
@@ -205,8 +207,27 @@ def test_baseline_do_dominio_desce_e_sobe_de_novo(dominio):
 
 
 def test_logos_de_empresa_descem_sem_levar_a_baseline(dominio):
-    alembic("api", dominio, "downgrade", "-1")
-    assert "logos_de_empresa" not in tabelas(dominio)
-    assert TABELAS_DO_DOMINIO - {"logos_de_empresa"} <= tabelas(dominio)
+    alembic("api", dominio, "downgrade", "0001_baseline_postgres")
+    assert not {"logos_de_empresa", "exportacoes", "exclusoes_de_empresa"} & tabelas(dominio)
+    assert TABELAS_DO_DOMINIO - {"logos_de_empresa", "exportacoes", "exclusoes_de_empresa"} <= tabelas(dominio)
     alembic("api", dominio, "upgrade", "head")
     assert "logos_de_empresa" in tabelas(dominio)
+
+
+def test_privacidade_desce_sem_levar_os_logos_e_so_aceita_uma_exportacao_pendente(dominio):
+    alembic("api", dominio, "downgrade", "-1")
+    assert not {"exportacoes", "exclusoes_de_empresa"} & tabelas(dominio)
+    assert "logos_de_empresa" in tabelas(dominio)
+    alembic("api", dominio, "upgrade", "head")
+
+    with conectar(dominio) as conn:
+        inserir = (
+            "INSERT INTO exportacoes (id, empresa_id, status, pedida_por, pedida_em) VALUES (?, ?, ?, 1, '2026-12-04')"
+        )
+        conn.execute(inserir, ("0190f3a0-0000-7000-8000-0000000000e1", EMPRESA_A, "pendente"))
+        conn.execute(inserir, ("0190f3a0-0000-7000-8000-0000000000e2", EMPRESA_A, "pronta"))
+        conn.execute(inserir, ("0190f3a0-0000-7000-8000-0000000000e3", EMPRESA_B, "pendente"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(inserir, ("0190f3a0-0000-7000-8000-0000000000e4", EMPRESA_A, "pendente"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(inserir, ("0190f3a0-0000-7000-8000-0000000000e5", EMPRESA_A, "sumiu"))

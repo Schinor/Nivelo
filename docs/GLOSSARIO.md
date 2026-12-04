@@ -33,4 +33,7 @@ Os nomes abaixo valem para a conversa, o código do domínio, a API e as telas. 
 | **Assinatura ativa** | `assinaturas_ativas` | Assinatura de plano pago com status `active`. |
 | **MRR** | `mrr_centavos` | Receita recorrente mensal: a soma do valor mensal das assinaturas ativas. Hoje é de teste, porque o Stripe está em modo de teste. |
 | **Inadimplente** | `inadimplentes` | Empresa de plano pago com pagamento pendente (`past_due` ou `unpaid`). Fica com os direitos do Free. |
+| **Exportação** | `Exportacao` | O ZIP com todos os dados e arquivos da empresa, pedido pelo dono (LGPD). É gerado em segundo plano e fica disponível por 24 horas. |
+| **Exclusão agendada** | `ExclusaoDaEmpresa` | O pedido do dono para apagar a empresa, confirmado com o nome dela. Acontece 30 dias depois; até lá qualquer dono pode desistir. |
+| **Aceite dos termos** | `termos_aceitos_em`, `termos_versao` | Quando a pessoa aceitou os termos de uso e a política de privacidade, e qual versão do texto ela viu. |
 | **Evento de domínio** | `EventoDeDominio` | Algo que aconteceu no negócio, nomeado como `recurso.acao` no particípio (ex.: `diario.publicado`). Vai para a auditoria pela outbox. |
