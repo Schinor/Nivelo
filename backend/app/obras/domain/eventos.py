@@ -24,11 +24,9 @@ class EventoDaObra(EventoDeNegocio):
 
 @dataclass(frozen=True, kw_only=True)
 class ObraCriada(EventoDaObra):
-    tipo: str = "obra.criada"
-    nome: str
+    """Só ids (ADR 019): o nome da obra costuma trazer o nome do cliente e não vai para a auditoria."""
 
-    def dados(self) -> Dados:
-        return {"nome": self.nome}
+    tipo: str = "obra.criada"
 
 
 @dataclass(frozen=True, kw_only=True)

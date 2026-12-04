@@ -161,12 +161,9 @@ async def login(
         )
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
-            # Await direto: BackgroundTasks se perde quando a rota levanta exceção
-            await log_client.registrar(
-                "login_falhou",
-                request,
-                detalhes=f"email:{form_data.username[:150]}",
-            )
+            # Await direto: BackgroundTasks se perde quando a rota levanta exceção.
+            # Sem o e-mail digitado: a auditoria guarda só ids (ADR 019)
+            await log_client.registrar("login_falhou", request)
         raise
 
     background.add_task(
