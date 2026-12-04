@@ -7,6 +7,7 @@
  */
 export interface CadastroIn {
   aceita_marketing?: boolean;
+  aceita_termos?: boolean;
   documento?: (string | null);
   email: string;
 

@@ -20,7 +20,7 @@ export class EquipeService {
     return this.api.invoke(convidar, { body: { email, papel, obra_id: obraId } });
   }
 
-  aceitar(token: string, nome: string | null, senha: string | null): Promise<AceiteOut> {
-    return this.api.invoke(aceitar, { body: { token, nome, senha } });
+  aceitar(token: string, nome: string | null, senha: string | null, aceitaTermos = false): Promise<AceiteOut> {
+    return this.api.invoke(aceitar, { body: { token, nome, senha, aceita_termos: aceitaTermos } });
   }
 }

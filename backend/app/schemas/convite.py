@@ -32,6 +32,8 @@ class AceiteIn(BaseModel):
     # Só para quem ainda não tem conta com o e-mail do convite
     nome: str | None = Field(default=None, min_length=2, max_length=100)
     senha: str | None = Field(default=None, min_length=6, max_length=72)
+    # Obrigatório só para quem cria a conta agora (ADR 019)
+    aceita_termos: bool = False
 
 
 class AceiteOut(BaseModel):

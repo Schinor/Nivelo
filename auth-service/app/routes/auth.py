@@ -39,6 +39,8 @@ FORGOT_PASSWORD_MESSAGE = (
 )
 
 
+TERMOS_NAO_ACEITOS = "Para criar a conta, aceite os termos de uso e a política de privacidade."
+
 EMAIL_EM_USO = 'Este e-mail já tem conta. Entre com ele e crie a nova empresa em "Nova empresa" (POST /auth/empresas).'
 
 
@@ -46,7 +48,10 @@ EMAIL_EM_USO = 'Este e-mail já tem conta. Entre com ele e crie a nova empresa e
     "/cadastro",
     response_model=CadastroOut,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": "E-mail ou CPF/CNPJ já cadastrado"}},
+    responses={
+        409: {"description": "E-mail ou CPF/CNPJ já cadastrado"},
+        422: {"description": "Termos de uso e política de privacidade não aceitos"},
+    },
 )
 def cadastro(payload: CadastroIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Cria a empresa, o usuário e o vínculo `dono` numa transação só.
@@ -55,6 +60,8 @@ def cadastro(payload: CadastroIn, background: BackgroundTasks, db: Session = Dep
     A decisão sobre e-mails de marketing (opt-in) fica registrada com a data e a versão do texto.
     O e-mail de boas-vindas sai depois da resposta; se falhar, vira só o evento email.falhou.
     """
+    if not payload.aceita_termos:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, TERMOS_NAO_ACEITOS)
     if usuario_repo.get_by_email(db, payload.email):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=EMAIL_EM_USO)
     if payload.documento and identidade_repo.documento_em_uso(db, payload.documento):
@@ -66,6 +73,7 @@ def cadastro(payload: CadastroIn, background: BackgroundTasks, db: Session = Dep
         senha_hash=hash_password(payload.senha),
     )
     usuario.decidir_marketing(payload.aceita_marketing, settings.CONSENTIMENTO_VERSAO)
+    usuario.aceitar_termos(settings.TERMOS_VERSAO)
     try:
         db.add(usuario)
         db.flush()

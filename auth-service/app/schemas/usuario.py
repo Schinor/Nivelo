@@ -12,6 +12,8 @@ class UsuarioOut(BaseModel):
     aceita_marketing: bool = False
     consentimento_em: datetime | None = None
     consentimento_versao: str | None = None
+    termos_aceitos_em: datetime | None = None
+    termos_versao: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

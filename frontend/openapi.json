@@ -3,6 +3,11 @@
     "schemas": {
       "AceiteIn": {
         "properties": {
+          "aceita_termos": {
+            "default": false,
+            "title": "Aceita Termos",
+            "type": "boolean"
+          },
           "nome": {
             "anyOf": [
               {
@@ -230,6 +235,11 @@
           "aceita_marketing": {
             "default": false,
             "title": "Aceita Marketing",
+            "type": "boolean"
+          },
+          "aceita_termos": {
+            "default": false,
+            "title": "Aceita Termos",
             "type": "boolean"
           },
           "documento": {

@@ -54,6 +54,8 @@ class CadastroIn(BaseModel):
     documento: str | None = None
     # Opt-in de e-mails de marketing (LGPD): falso se não vier, como a caixa desmarcada da tela
     aceita_marketing: bool = False
+    # Aceite dos termos de uso e da política de privacidade: obrigatório (ADR 019)
+    aceita_termos: bool = False
 
     @model_validator(mode="after")
     def _normalizar(self) -> "CadastroIn":

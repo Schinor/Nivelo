@@ -115,7 +115,7 @@ jobs:
       - name: Teste 6 - a redefinição de senha pedida na api chega ao Mailpit
         run: |
           curl --fail --silent --show-error -o /dev/null -H 'Content-Type: application/json' \
-            -d '{"nome":"Fumaça CI","email":"fumaca@exemplo.com","senha":"senha-ci-123","empresa_nome":"Fumaça"}' \
+            -d '{"nome":"Fumaça CI","email":"fumaca@exemplo.com","senha":"senha-ci-123","empresa_nome":"Fumaça","aceita_termos":true}' \
             http://localhost:8000/api/auth/cadastro
           curl --fail --silent --show-error -o /dev/null -H 'Content-Type: application/json' \
             -d '{"email":"fumaca@exemplo.com"}' http://localhost:8000/api/auth/forgot-password

@@ -60,6 +60,12 @@ import { TelaDeAcessoComponent } from './tela-de-acesso.component';
           <span id="senha-ajuda" class="ajuda">Mínimo de 6 caracteres.</span>
         </div>
 
+        <!-- Aceite dos termos: obrigatório, guardado com a versão (ADR 019) -->
+        <label class="consentimento">
+          <input type="checkbox" name="termos" required [(ngModel)]="aceitaTermos" />
+          <span>Li e aceito os <a routerLink="/termos" target="_blank">termos de uso</a> e a <a routerLink="/privacidade" target="_blank">política de privacidade</a>.</span>
+        </label>
+
         <!-- LGPD: opt-in, sempre desmarcado; a recusa também fica registrada -->
         <label class="consentimento">
           <input type="checkbox" name="marketing" [(ngModel)]="aceitaMarketing" />
@@ -93,6 +99,7 @@ export class CadastroComponent {
   email = '';
   senha = '';
   aceitaMarketing = false;
+  aceitaTermos = false;
   enviando = signal(false);
   erro = signal<ErroDaApi | null>(null);
 
@@ -109,6 +116,7 @@ export class CadastroComponent {
         tipo_pessoa: this.tipoPessoa,
         documento: null,
         aceita_marketing: this.aceitaMarketing,
+        aceita_termos: this.aceitaTermos,
       })
       .subscribe({
         next: () =>

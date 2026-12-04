@@ -10,6 +10,7 @@ O banco é o PostgreSQL 16, com um schema por serviço (`auth` e `api`) e RLS no
 | `002_consentimento_marketing.sql` | **Gerado**: `usuarios.aceita_marketing`, `consentimento_em` e `consentimento_versao` (LGPD, Fase 16). |
 | `003_refresh_tokens.sql` | **Gerado**: `auth.refresh_tokens` (refresh rotativo, só o hash; ADR 018, Fase 17). |
 | `004_logos_de_empresa.sql` | **Gerado**: `api.logos_de_empresa` (logo do relatório no plano Construtora, com RLS; Fase 18). |
+| `005_aceite_dos_termos.sql` | **Gerado**: `usuarios.termos_aceitos_em` e `termos_versao` (aceite dos termos e da privacidade; ADR 019, Fase 19). |
 | `900_seed_dev.sql` | Dados de desenvolvimento: 2 empresas, cada uma com dono, encarregado, cliente e uma obra, e 3 diários. Escrito à mão. **Nunca em produção.** |
 
 ## Banco novo

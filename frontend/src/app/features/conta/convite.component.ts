@@ -52,6 +52,10 @@ import { TelaDeAcessoComponent } from './tela-de-acesso.component';
               <input id="senha" name="senha" type="password" [(ngModel)]="senha" required minlength="6" maxlength="72" autocomplete="new-password" aria-describedby="senha-ajuda" />
               <span id="senha-ajuda" class="ajuda">Mínimo de 6 caracteres. O e-mail é o do convite.</span>
             </div>
+            <label class="consentimento">
+              <input type="checkbox" name="termos" required [(ngModel)]="aceitaTermos" />
+              <span>Li e aceito os <a routerLink="/termos" target="_blank">termos de uso</a> e a <a routerLink="/privacidade" target="_blank">política de privacidade</a>.</span>
+            </label>
           } @else {
             <p class="alerta alerta-info">Você entra na empresa com a conta que já tem, no e-mail que recebeu o convite.</p>
           }
@@ -63,7 +67,11 @@ import { TelaDeAcessoComponent } from './tela-de-acesso.component';
       }
     </app-tela-de-acesso>
   `,
-  styles: ESTILOS_DE_ACESSO + `.feito { align-self: flex-start; }`,
+  styles: ESTILOS_DE_ACESSO + `
+    .feito { align-self: flex-start; }
+    .consentimento { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--tinta-2); cursor: pointer; }
+    .consentimento input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+  `,
 })
 export class ConviteComponent {
   /** ?token= do link do e-mail */
@@ -77,6 +85,7 @@ export class ConviteComponent {
   jaTenhoConta = false;
   nome = '';
   senha = '';
+  aceitaTermos = false;
   enviando = signal(false);
   aceito = signal(false);
   erro = signal<ErroDaApi | null>(null);
@@ -89,6 +98,7 @@ export class ConviteComponent {
         this.token()!,
         this.jaTenhoConta ? null : this.nome.trim(),
         this.jaTenhoConta ? null : this.senha,
+        !this.jaTenhoConta && this.aceitaTermos,
       );
       this.aceito.set(true);
       if (r.novo_usuario) this.avisos.sucesso('Conta criada. Entre com seu e-mail e a senha que você escolheu.');

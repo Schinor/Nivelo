@@ -26,6 +26,11 @@ class Usuario(Base):
     consentimento_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
     consentimento_versao: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
+    # Aceite dos termos de uso e da política de privacidade (ADR 019): quando e qual versão.
+    # Nulo só nas contas de antes da Fase 19.
+    termos_aceitos_em: Mapped[datetime | None] = mapped_column(MomentoUTC(), nullable=True)
+    termos_versao: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     reset_tokens = relationship("ResetToken", back_populates="usuario", cascade="all, delete-orphan")
     # O ORM apaga os vínculos (o banco também tem ON DELETE CASCADE)
     vinculos = relationship("Vinculo", cascade="all, delete-orphan")
@@ -35,6 +40,10 @@ class Usuario(Base):
         self.aceita_marketing = aceita
         self.consentimento_em = datetime.now(UTC)
         self.consentimento_versao = versao
+
+    def aceitar_termos(self, versao: str) -> None:
+        self.termos_aceitos_em = datetime.now(UTC)
+        self.termos_versao = versao
 
     @validates("email")
     def _email_em_minusculas(self, _chave: str, email: str) -> str:
