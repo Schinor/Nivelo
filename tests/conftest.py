@@ -1,5 +1,6 @@
 """Fixtures compartilhadas entre arquivos de teste."""
 
+import sys
 import uuid
 from datetime import date
 
@@ -12,6 +13,14 @@ OBRA_A2 = "0190f3a0-0000-7000-8000-0000000000a2"
 OBRA_B1 = "0190f3a0-0000-7000-8000-0000000000b1"
 
 DONO_A, ENC_A, CLI_A, DONO_B, MULTI = 1, 2, 3, 4, 5
+
+
+@pytest.fixture(autouse=True)
+def _limites_de_taxa_zerados():
+    """Todo teste chama a API do mesmo IP (testclient): cada um começa com os limites zerados."""
+    modulo = sys.modules.get("app.shared.api.limite_de_taxa")
+    if modulo is not None and hasattr(modulo, "zerar_todos"):
+        modulo.zerar_todos()
 
 
 @pytest.fixture

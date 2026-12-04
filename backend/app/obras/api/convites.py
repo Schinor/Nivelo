@@ -20,7 +20,9 @@ from app.obras.api.dependencias import equipe_da_empresa
 from app.obras.application.portas import EquipeDaEmpresa
 from app.obras.infrastructure.membros import adicionar_membro, obra_existe
 from app.schemas.convite import AceiteIn, AceiteOut, ConviteIn, ConviteOut
+from app.shared.api import limite_de_taxa as limites
 from app.shared.api.autenticacao import requer_papel
+from app.shared.api.limite_de_taxa import MUITAS_TENTATIVAS
 from app.shared.api.sessao import sessao_do_tenant
 from app.shared.application.contexto import TenantContext
 from app.shared.infrastructure.transacao import abrir_transacao_de_comando
@@ -63,9 +65,14 @@ async def convidar(
     )
 
 
-@router.post("/aceitar", response_model=AceiteOut, responses={400: {"description": "Convite inválido"}})
-async def aceitar(payload: AceiteIn, db: Session = Depends(get_db)) -> Any:
+@router.post(
+    "/aceitar",
+    response_model=AceiteOut,
+    responses={400: {"description": "Convite inválido"}, **MUITAS_TENTATIVAS},
+)
+async def aceitar(payload: AceiteIn, request: Request, db: Session = Depends(get_db)) -> Any:
     """Público: o token do e-mail é a credencial. Cria ou reaproveita a conta e entra na obra."""
+    limites.ACEITE_DE_CONVITE_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     resultado = await forward_request("POST", "/convites/aceitar", json_data=payload.model_dump(mode="json"))
     if resultado.get("obra_id"):
         try:

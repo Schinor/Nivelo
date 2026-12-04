@@ -48,7 +48,9 @@ from app.schemas.usuario import (
     ValidateTokenResponse,
 )
 from app.services import storage
+from app.shared.api import limite_de_taxa as limites
 from app.shared.api.autenticacao import requer_papel
+from app.shared.api.limite_de_taxa import MUITAS_TENTATIVAS
 from app.shared.api.problem_details import problema
 from app.shared.application.contexto import TenantContext
 from app.shared.domain.ids import EmpresaId
@@ -62,14 +64,15 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
     "/cadastro",
     response_model=CadastroOut,
     status_code=status.HTTP_201_CREATED,
-    responses={**EMAIL_JA_CADASTRADO, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**EMAIL_JA_CADASTRADO, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def cadastro(payload: CadastroIn, db: Session = Depends(get_db)):
+async def cadastro(payload: CadastroIn, request: Request, db: Session = Depends(get_db)):
     """Cria a empresa, o usuário e o vínculo `dono`. O papel nunca vem do corpo.
 
     A empresa nasce no plano Free: o módulo de assinaturas grava a própria tabela logo depois
     (o auth-service não escreve em tabela de outro contexto).
     """
+    limites.CADASTRO_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     resposta = await forward_request("POST", "/cadastro", json_data=payload.model_dump(mode="json"))
     _assinatura_free(db, resposta.get("empresa", {}).get("id"))
     return resposta
@@ -143,7 +146,7 @@ async def trocar_empresa_ativa(payload: EmpresaAtivaIn, request: Request, respon
 @router.post(
     "/login",
     response_model=TokenOut,
-    responses={**CREDENCIAIS_INVALIDAS, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**CREDENCIAIS_INVALIDAS, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
 async def login(
     request: Request,
@@ -151,7 +154,13 @@ async def login(
     background: BackgroundTasks,
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
-    """Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018)."""
+    """Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018).
+
+    Acima do limite de falhas (por IP ou por e-mail), 429 antes de consultar a senha."""
+    ip = limites.ip_do_cliente(request)
+    email = form_data.username.strip().lower()
+    limites.LOGIN_FALHAS_POR_IP.conferir(ip)
+    limites.LOGIN_FALHAS_POR_EMAIL.conferir(email)
     try:
         resposta = await forward_request(
             "POST",
@@ -161,11 +170,14 @@ async def login(
         )
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            limites.LOGIN_FALHAS_POR_IP.registrar(ip)
+            limites.LOGIN_FALHAS_POR_EMAIL.registrar(email)
             # Await direto: BackgroundTasks se perde quando a rota levanta exceção.
             # Sem o e-mail digitado: a auditoria guarda só ids (ADR 019)
             await log_client.registrar("login_falhou", request)
         raise
 
+    limites.LOGIN_FALHAS_POR_EMAIL.esquecer(email)
     background.add_task(
         log_client.registrar,
         "login",
@@ -257,9 +269,10 @@ async def trocar_consentimento(payload: ConsentimentoIn, request: Request):
 @router.post(
     "/forgot-password",
     response_model=ForgotPasswordResponse,
-    responses={**AUTH_SERVICE_INDISPONIVEL},
+    responses={**MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def forgot_password(payload: ForgotPasswordRequest):
+async def forgot_password(payload: ForgotPasswordRequest, request: Request):
+    limites.ESQUECI_A_SENHA_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     return await forward_request("POST", "/forgot-password", json_data=payload.model_dump())
 
 
@@ -275,9 +288,10 @@ async def validate_reset_token(token: str):
 @router.post(
     "/reset-password",
     response_model=ResetPasswordResponse,
-    responses={**RESET_TOKEN_INVALIDO, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**RESET_TOKEN_INVALIDO, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def reset_password(payload: ResetPasswordRequest):
+async def reset_password(payload: ResetPasswordRequest, request: Request):
+    limites.REDEFINIR_SENHA_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     return await forward_request("POST", "/reset-password", json_data=payload.model_dump())
 
 
