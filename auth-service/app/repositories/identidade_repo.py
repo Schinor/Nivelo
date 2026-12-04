@@ -3,10 +3,13 @@
 import uuid
 from collections import defaultdict
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session, aliased
 
+from app.models.convite import Convite
 from app.models.empresa import Empresa, Vinculo
+from app.models.refresh_token import RefreshToken
+from app.models.reset_token import ResetToken
 from app.models.usuario import Usuario
 
 
@@ -79,3 +82,48 @@ def nomes_da_empresa(db: Session, empresa_id: uuid.UUID) -> tuple[Empresa, list[
         .order_by(Usuario.id)
     )
     return empresa, list(db.scalars(consulta))
+
+
+def empresas_sem_outro_dono(db: Session, usuario_id: int) -> list[Empresa]:
+    """Empresas em que a pessoa é a única dona ativa: a conta dela não pode sair antes (ADR 019)."""
+    outro = aliased(Vinculo)
+    outros_donos = (
+        select(func.count())
+        .select_from(outro)
+        .where(
+            outro.empresa_id == Vinculo.empresa_id,
+            outro.usuario_id != usuario_id,
+            outro.papel == "dono",
+            outro.ativo.is_(True),
+        )
+        .scalar_subquery()
+    )
+    consulta = (
+        select(Empresa)
+        .join(Vinculo, Vinculo.empresa_id == Empresa.id)
+        .where(Vinculo.usuario_id == usuario_id, Vinculo.papel == "dono", Vinculo.ativo.is_(True), outros_donos == 0)
+        .order_by(Empresa.nome)
+    )
+    return list(db.scalars(consulta))
+
+
+def excluir_empresa(db: Session, empresa_id: uuid.UUID) -> bool:
+    """Apaga a empresa com os convites, os vínculos e as sessões dela, na transação corrente.
+    As contas das pessoas continuam. Os deletes explícitos não dependem do CASCADE do banco."""
+    if db.get(Empresa, empresa_id) is None:
+        return False
+    db.execute(delete(RefreshToken).where(RefreshToken.empresa_id == empresa_id))
+    db.execute(delete(Convite).where(Convite.empresa_id == empresa_id))
+    db.execute(delete(Vinculo).where(Vinculo.empresa_id == empresa_id))
+    db.execute(delete(Empresa).where(Empresa.id == empresa_id))
+    return True
+
+
+def excluir_conta(db: Session, usuario: Usuario) -> None:
+    """Apaga a conta com as sessões, os tokens de senha, os vínculos e os convites que ela criou
+    (`convites.criado_por` não tem CASCADE), na transação corrente."""
+    db.execute(delete(Convite).where(Convite.criado_por == usuario.id))
+    db.execute(delete(RefreshToken).where(RefreshToken.usuario_id == usuario.id))
+    db.execute(delete(ResetToken).where(ResetToken.usuario_id == usuario.id))
+    db.execute(delete(Vinculo).where(Vinculo.usuario_id == usuario.id))
+    db.delete(usuario)

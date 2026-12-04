@@ -1,0 +1,5 @@
+Um dono pediu a exclusão de $empresa.
+
+No dia $data, as obras, os diários, as fotos e a assinatura serão apagados de vez.
+Até lá a empresa funciona normalmente, e qualquer dono pode desistir em Assinatura:
+$link

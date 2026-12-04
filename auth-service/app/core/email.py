@@ -227,3 +227,29 @@ def send_boas_vindas_email(
     assunto = "Boas-vindas ao Nivelo"
     texto, pagina = renderizar("boas_vindas", assunto, nome=nome, empresa=empresa_nome, link=link)
     return _enviar_email(to_email, assunto, texto, pagina, link, "boas_vindas", usuario_id, empresa_id)
+
+
+def send_exportacao_pronta_email(
+    to_email: str,
+    nome: str,
+    empresa_nome: str,
+    horas: int,
+    usuario_id: int | None = None,
+    empresa_id: str | None = None,
+) -> bool:
+    """A exportação dos dados da empresa está pronta. O link leva à tela de Assinatura, nunca ao
+    arquivo: o download exige entrar como dono (ADR 019)."""
+    link = f"{_url_publica()}/assinatura"
+    assunto = f"Exportação dos dados pronta — {empresa_nome}"
+    texto, pagina = renderizar("exportacao_pronta", assunto, nome=nome, empresa=empresa_nome, horas=horas, link=link)
+    return _enviar_email(to_email, assunto, texto, pagina, link, "exportacao_pronta", usuario_id, empresa_id)
+
+
+def send_exclusao_agendada_email(
+    to_email: str, empresa_nome: str, data: str, usuario_id: int | None = None, empresa_id: str | None = None
+) -> bool:
+    """A exclusão da empresa foi pedida e acontece na data; até lá dá para desistir."""
+    link = f"{_url_publica()}/assinatura"
+    assunto = f"Exclusão agendada — {empresa_nome}"
+    texto, pagina = renderizar("exclusao_agendada", assunto, empresa=empresa_nome, data=data, link=link)
+    return _enviar_email(to_email, assunto, texto, pagina, link, "exclusao_agendada", usuario_id, empresa_id)

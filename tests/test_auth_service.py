@@ -1566,3 +1566,167 @@ def test_quem_ja_tem_conta_aceita_o_convite_sem_aceitar_os_termos_de_novo(convit
     resp = client.post("/convites/aceitar", json={"token": convites_enviados[-1]["token"]})
 
     assert resp.status_code == 200 and resp.json()["novo_usuario"] is False
+
+
+# ── LGPD: exclusão da conta e da empresa, avisos (Fase 19, ADR 019) ──────────
+
+
+def _excluir_conta(headers, senha="senha123"):
+    return client.request("DELETE", "/me", json={"senha": senha}, headers=headers)
+
+
+def _vinculo(usuario_id, empresa_id, papel, ativo=True):
+    from app.models.empresa import Vinculo
+
+    db = TestingSessionLocal()
+    db.add(Vinculo(usuario_id=usuario_id, empresa_id=uuid.UUID(empresa_id), papel=papel, ativo=ativo))
+    db.commit()
+    db.close()
+
+
+def test_excluir_conta_com_senha_errada_responde_403_e_nada_sai():
+    _, dono = _dono("conta-senha@exemplo.com")
+
+    assert _excluir_conta(dono, senha="errada").status_code == 403
+    assert _logar("conta-senha@exemplo.com").status_code == 200
+
+
+def test_unica_dona_nao_exclui_a_conta_e_a_mensagem_diz_a_empresa():
+    _, dono = _dono("unica@exemplo.com", empresa="Obras da Única")
+
+    resp = _excluir_conta(dono)
+
+    assert resp.status_code == 409 and "Obras da Única" in resp.json()["detail"]
+    assert _logar("unica@exemplo.com").status_code == 200
+
+
+def test_com_outro_dono_ativo_a_conta_sai_e_a_empresa_fica(interno):
+    cad, dono = _dono("sai@exemplo.com", empresa="Dois Donos")
+    empresa_id = cad["empresa"]["id"]
+    outro_id, _ = _criar_e_logar("fica@exemplo.com")
+    _vinculo(outro_id, empresa_id, "dono")
+
+    assert _excluir_conta(dono).status_code == 204
+
+    assert _logar("sai@exemplo.com").status_code == 401
+    nomes = client.get(f"/internal/empresas/{empresa_id}/nomes", headers=interno).json()
+    assert [p["nome"] for p in nomes["pessoas"]] == ["User Teste"]
+
+
+def test_outro_dono_inativo_nao_conta_para_liberar_a_conta():
+    cad, dono = _dono("inativo-dono@exemplo.com")
+    _vinculo(_criar_e_logar("ex-dono@exemplo.com")[0], cad["empresa"]["id"], "dono", ativo=False)
+
+    assert _excluir_conta(dono).status_code == 409
+
+
+def test_quem_so_e_encarregado_exclui_a_conta_e_os_convites_que_criou_saem_junto(convites_enviados):
+    from app.models.convite import Convite
+
+    cad, dono = _dono("dono-convidador@exemplo.com")
+    enc_id, enc = _criar_e_logar("enc-sai@exemplo.com", senha="senha123")
+    _vinculo(enc_id, cad["empresa"]["id"], "encarregado")
+    db = TestingSessionLocal()
+    db.add(
+        Convite(
+            empresa_id=uuid.UUID(cad["empresa"]["id"]),
+            email="x@exemplo.com",
+            papel="cliente",
+            token_hash="h" * 64,
+            criado_por=enc_id,
+            expira_em=datetime.now(UTC) + timedelta(days=1),
+        )
+    )
+    db.commit()
+    db.close()
+
+    assert _excluir_conta(enc).status_code == 204
+
+    db = TestingSessionLocal()
+    assert db.query(Convite).filter(Convite.criado_por == enc_id).count() == 0
+    db.close()
+    assert _logar("enc-sai@exemplo.com", senha="senha123").status_code == 401
+
+
+def test_excluir_conta_exige_login():
+    assert client.request("DELETE", "/me", json={"senha": "x"}).status_code == 401
+
+
+def test_excluir_empresa_pela_rota_interna_apaga_vinculos_e_convites_e_e_idempotente(interno, convites_enviados):
+    from app.models.convite import Convite
+    from app.models.empresa import Empresa, Vinculo
+
+    cad, dono = _dono("apagar-empresa@exemplo.com", empresa="Vai Sumir")
+    empresa_id = cad["empresa"]["id"]
+    client.post("/convites", json={"email": "convidado@exemplo.com", "papel": "cliente"}, headers=dono)
+
+    assert client.delete(f"/internal/empresas/{empresa_id}").status_code == 401
+    assert client.delete(f"/internal/empresas/{empresa_id}", headers=interno).status_code == 204
+    assert client.delete(f"/internal/empresas/{empresa_id}", headers=interno).status_code == 204
+
+    db = TestingSessionLocal()
+    alvo = uuid.UUID(empresa_id)
+    assert db.get(Empresa, alvo) is None
+    assert db.query(Vinculo).filter(Vinculo.empresa_id == alvo).count() == 0
+    assert db.query(Convite).filter(Convite.empresa_id == alvo).count() == 0
+    db.close()
+    # A conta continua; sem empresa, o login entra sem contexto
+    login = _logar("apagar-empresa@exemplo.com")
+    assert login.status_code == 200 and login.json()["contexto"] is None
+
+
+def test_aviso_de_exportacao_vai_so_para_quem_ainda_e_dono(monkeypatch, interno):
+    from app.routes import internos
+
+    enviados = []
+    monkeypatch.setattr(
+        internos,
+        "send_exportacao_pronta_email",
+        lambda email, nome, empresa, horas, **_: enviados.append(email) or True,
+    )
+    cad, _ = _dono("exporta@exemplo.com", empresa="Exporta Obras")
+    empresa_id = cad["empresa"]["id"]
+    enc_id, _ = _criar_e_logar("enc-exporta@exemplo.com")
+    _vinculo(enc_id, empresa_id, "encarregado")
+    url = "/internal/avisos/exportacao-pronta"
+
+    assert client.post(url, json={"usuario_id": 1, "empresa_id": empresa_id, "horas": 24}).status_code == 401
+    dono_id = cad["usuario"]["id"]
+    ok = client.post(url, json={"usuario_id": dono_id, "empresa_id": empresa_id, "horas": 24}, headers=interno)
+    nao = client.post(url, json={"usuario_id": enc_id, "empresa_id": empresa_id, "horas": 24}, headers=interno)
+
+    assert ok.json() == {"enviados": 1} and nao.json() == {"enviados": 0}
+    assert enviados == ["exporta@exemplo.com"]
+
+
+def test_aviso_de_exclusao_agendada_vai_para_os_donos_com_a_data(monkeypatch, interno):
+    from app.routes import internos
+
+    enviados = []
+    monkeypatch.setattr(
+        internos,
+        "send_exclusao_agendada_email",
+        lambda email, empresa, data, **_: enviados.append((email, data)) or True,
+    )
+    cad, _ = _dono("agenda@exemplo.com")
+    enc_id, _ = _criar_e_logar("enc-agenda@exemplo.com")
+    _vinculo(enc_id, cad["empresa"]["id"], "encarregado")
+
+    resp = client.post(
+        "/internal/avisos/exclusao-agendada",
+        json={"empresa_id": cad["empresa"]["id"], "agendada_para": "2027-01-03"},
+        headers=interno,
+    )
+
+    assert resp.json() == {"enviados": 1} and enviados == [("agenda@exemplo.com", "03/01/2027")]
+
+
+def test_templates_dos_avisos_da_lgpd_renderizam_sem_variavel_sobrando():
+    from app.core.email import renderizar
+
+    for template, valores in (
+        ("exportacao_pronta", {"nome": "Ana", "empresa": "X", "horas": 24, "link": "https://n/assinatura"}),
+        ("exclusao_agendada", {"empresa": "X", "data": "03/01/2027", "link": "https://n/assinatura"}),
+    ):
+        texto, pagina = renderizar(template, "Assunto", **valores)
+        assert "$" not in texto and "$" not in pagina and "https://n/assinatura" in texto

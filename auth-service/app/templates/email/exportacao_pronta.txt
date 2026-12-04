@@ -1,0 +1,7 @@
+Olá, $nome.
+
+O arquivo com os dados de $empresa (obras, diários, fotos e assinatura) está pronto e fica disponível por $horas horas.
+Para baixar, entre no Nivelo como dono da empresa e abra Assinatura:
+$link
+
+Não foi você quem pediu? Troque a sua senha e fale com os outros donos da empresa.

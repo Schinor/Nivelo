@@ -15,6 +15,7 @@ from app.core.api_responses import (
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.email import send_boas_vindas_email, send_password_reset_email
+from app.core.eventos import registrar_evento
 from app.core.security import get_current_user, hash_password, verify_password
 from app.models.usuario import Usuario
 from app.repositories import identidade_repo, reset_token_repo, usuario_repo
@@ -27,7 +28,7 @@ from app.schemas.auth import (
     ValidateTokenResponse,
 )
 from app.schemas.identidade import CadastroIn, CadastroOut, LogoutOut, RefreshIn, TokenOut
-from app.schemas.usuario import ConsentimentoIn, UsuarioOut
+from app.schemas.usuario import ConsentimentoIn, ExclusaoDaContaIn, UsuarioOut
 
 logger = logging.getLogger("auth-service.auth")
 
@@ -249,3 +250,33 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     usuario_repo.update_password(db, usuario, payload.nova_senha)
 
     return {"message": "Senha redefinida com sucesso! Você já pode fazer login com a nova senha."}
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        403: {"description": "Senha incorreta"},
+        409: {"description": "A pessoa é a única dona ativa de alguma empresa"},
+    },
+)
+def excluir_minha_conta(
+    payload: ExclusaoDaContaIn, current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)
+) -> None:
+    """A própria pessoa exclui a conta, confirmando a senha. Se for a única dona ativa de alguma
+    empresa, recusa (409): a empresa precisa ser excluída ou ganhar outro dono antes (ADR 019)."""
+    if not verify_password(payload.senha, current_user.senha_hash):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Senha incorreta.")
+    sozinha = identidade_repo.empresas_sem_outro_dono(db, current_user.id)
+    if sozinha:
+        nomes = ", ".join(e.nome for e in sozinha)
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Você é a única pessoa dona de: {nomes}. Exclua a empresa ou passe o papel de dono antes.",
+        )
+    usuario_id = current_user.id
+    identidade_repo.excluir_conta(db, current_user)
+    db.commit()
+    # Só o id, sem nome nem e-mail (ADR 019)
+    registrar_evento("conta.excluida", recurso="usuario", usuario_id=usuario_id)
