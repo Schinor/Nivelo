@@ -22,3 +22,4 @@ Uma página por decisão: contexto, decisão e consequências. Uma decisão nova
 | [016](016-postgresql-com-rls.md) | PostgreSQL 16 com Row-Level Security | Aceito |
 | [017](017-vps-propria.md) | VPS própria no lugar da stack do professor | Aceito |
 | [018](018-refresh-token-rotativo.md) | Access token de 15 min e refresh token rotativo | Aceito |
+| [019](019-lgpd-exportacao-e-exclusao.md) | LGPD: aceite dos termos, exportação e exclusão de dados | Proposto |
