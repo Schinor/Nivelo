@@ -40,6 +40,7 @@ from app.schemas.identidade import (
 )
 from app.schemas.usuario import (
     ConsentimentoIn,
+    ExclusaoDaContaIn,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     ResetPasswordRequest,
@@ -302,6 +303,45 @@ async def reset_password(payload: ResetPasswordRequest, request: Request):
 )
 async def list_users(request: Request, _admin: dict = Depends(exigir_admin)):
     return await forward_request("GET", "/users", headers={"authorization": request.headers.get("authorization")})
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        403: {"description": "Senha incorreta"},
+        409: {"description": "A pessoa é a única dona ativa de alguma empresa; a mensagem diz quais"},
+        **AUTH_SERVICE_INDISPONIVEL,
+    },
+)
+async def excluir_minha_conta(
+    payload: ExclusaoDaContaIn,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(current_user),
+) -> Response:
+    """Exclui a própria conta, confirmando a senha (LGPD, ADR 019). O auth-service confere e
+    apaga primeiro: se recusar (senha errada, única dona de uma empresa), nada sai daqui. Depois
+    saem o perfil e a foto, e o cookie da sessão é apagado."""
+    await forward_request(
+        "DELETE",
+        "/me",
+        json_data=payload.model_dump(),
+        headers={"authorization": request.headers.get("authorization")},
+    )
+    perfil = db.get(Perfil, usuario["id"])
+    foto_key = perfil.foto_key if perfil else None
+    if perfil:
+        db.delete(perfil)
+        db.commit()
+    if foto_key:
+        background.add_task(_apagar_foto_best_effort, foto_key)
+    background.add_task(log_client.registrar, "conta_excluida", request, usuario_id=usuario["id"])
+    resposta = Response(status_code=status.HTTP_204_NO_CONTENT, background=background)
+    apagar_refresh(resposta)
+    return resposta
 
 
 def _apagar_foto_best_effort(chave: str) -> None:

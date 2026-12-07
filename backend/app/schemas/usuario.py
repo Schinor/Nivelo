@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UsuarioOut(BaseModel):
@@ -15,6 +15,12 @@ class UsuarioOut(BaseModel):
     consentimento_versao: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ExclusaoDaContaIn(BaseModel):
+    """A senha atual confirma que é a própria pessoa (ADR 019)."""
+
+    senha: str = Field(min_length=1, max_length=72)
 
 
 class ConsentimentoIn(BaseModel):
