@@ -18,7 +18,7 @@
 | Dashboard do Stripe em modo de teste com a assinatura | ✅ | [Assinaturas no Stripe](entrega-11/stripe-assinaturas-canceladas.png) |
 | Webhook recebido em Developers → Webhooks | ✅ | [Eventos gerados pelo Stripe](entrega-11/stripe-eventos-subscription-updated.png) e o efeito no Nivelo ([print](entrega-11/nivelo-cancelada-vale-ate.png)). Sem print da entrega com 200 |
 | Painel admin com usuários por plano, assinaturas ativas, MRR e eventos | ✅ | Print em produção de 12/11/2026, na ficha da Atividade 11 da [P2](P2_ISW055_Marcio_Mazega.pdf). O MRR mostra R$ 59,80 porque havia outra assinatura de teste ativa |
-| Busca por chaves do Stripe vazia (comando da Fase 11 do roteiro) | ✅ | `git grep -nE "sk_(test\|live)_\|whsec_"` volta vazio. A trava de chave de produção não escreve mais os prefixos por extenso (`tests/unit/test_config_stripe.py`) |
+| Busca por chaves do Stripe vazia (comando da Fase 11 do roteiro) | ✅ | a busca por chaves do Stripe (o comando está em `docs/LANCAMENTO.md`) volta vazia. A trava de chave de produção não escreve mais os prefixos por extenso (`tests/unit/test_config_stripe.py`) |
 | `.env.example` só com os nomes | ✅ | Toda variável está como `NOME=`; os exemplos que não são segredo ficaram em comentário |
 
 ## O que já está comprovado por teste

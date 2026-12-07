@@ -78,5 +78,9 @@ export const routes: Routes = [
     ],
   },
   { path: 'planos', redirectTo: '/', pathMatch: 'full' },
-  { path: '**', redirectTo: '' },
+  {
+    path: '**',
+    title: 'Página não encontrada — Nivelo',
+    loadComponent: () => import('./features/erro/nao-encontrada.component').then((m) => m.NaoEncontradaComponent),
+  },
 ];
