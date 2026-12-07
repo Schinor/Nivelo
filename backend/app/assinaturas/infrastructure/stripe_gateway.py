@@ -137,6 +137,23 @@ class StripeGateway:
             assinatura = stripe.Subscription.retrieve(subscription_id, api_key=self._chave)
         return assinatura_de(assinatura.to_dict_recursive())
 
+    def agendar_cancelamento(self, subscription_id: str, cancelar: bool) -> None:
+        """Exclusão da empresa agendada (ADR 019): a assinatura para de renovar no fim do período
+        já pago; se o dono desistir, volta a renovar."""
+        with _traduzindo_erros():
+            stripe.Subscription.modify(subscription_id, api_key=self._chave, cancel_at_period_end=cancelar)
+
+    def excluir_cliente(self, customer_id: str) -> None:
+        """Exclusão da empresa executada: apagar o cliente cancela de vez a assinatura e tira do
+        Stripe o nome e o e-mail. Idempotente: cliente que já não existe não é erro."""
+        try:
+            stripe.Customer.delete(customer_id, api_key=self._chave)
+        except stripe.InvalidRequestError as erro:
+            if erro.code == "resource_missing":
+                return
+            with _traduzindo_erros():
+                raise
+
     def validar_evento(self, payload: bytes, assinatura: str) -> EventoDePagamento:
         """A assinatura é conferida sobre o corpo bruto, e o JSON é lido dos mesmos bytes."""
         try:

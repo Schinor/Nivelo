@@ -40,6 +40,7 @@ from app.schemas.identidade import (
 )
 from app.schemas.usuario import (
     ConsentimentoIn,
+    ExclusaoDaContaIn,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     ResetPasswordRequest,
@@ -48,7 +49,9 @@ from app.schemas.usuario import (
     ValidateTokenResponse,
 )
 from app.services import storage
+from app.shared.api import limite_de_taxa as limites
 from app.shared.api.autenticacao import requer_papel
+from app.shared.api.limite_de_taxa import MUITAS_TENTATIVAS
 from app.shared.api.problem_details import problema
 from app.shared.application.contexto import TenantContext
 from app.shared.domain.ids import EmpresaId
@@ -62,14 +65,15 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
     "/cadastro",
     response_model=CadastroOut,
     status_code=status.HTTP_201_CREATED,
-    responses={**EMAIL_JA_CADASTRADO, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**EMAIL_JA_CADASTRADO, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def cadastro(payload: CadastroIn, db: Session = Depends(get_db)):
+async def cadastro(payload: CadastroIn, request: Request, db: Session = Depends(get_db)):
     """Cria a empresa, o usuário e o vínculo `dono`. O papel nunca vem do corpo.
 
     A empresa nasce no plano Free: o módulo de assinaturas grava a própria tabela logo depois
     (o auth-service não escreve em tabela de outro contexto).
     """
+    limites.CADASTRO_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     resposta = await forward_request("POST", "/cadastro", json_data=payload.model_dump(mode="json"))
     _assinatura_free(db, resposta.get("empresa", {}).get("id"))
     return resposta
@@ -143,7 +147,7 @@ async def trocar_empresa_ativa(payload: EmpresaAtivaIn, request: Request, respon
 @router.post(
     "/login",
     response_model=TokenOut,
-    responses={**CREDENCIAIS_INVALIDAS, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**CREDENCIAIS_INVALIDAS, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
 async def login(
     request: Request,
@@ -151,7 +155,13 @@ async def login(
     background: BackgroundTasks,
     form_data: OAuth2PasswordRequestForm = Depends(),
 ):
-    """Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018)."""
+    """Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018).
+
+    Acima do limite de falhas (por IP ou por e-mail), 429 antes de consultar a senha."""
+    ip = limites.ip_do_cliente(request)
+    email = form_data.username.strip().lower()
+    limites.LOGIN_FALHAS_POR_IP.conferir(ip)
+    limites.LOGIN_FALHAS_POR_EMAIL.conferir(email)
     try:
         resposta = await forward_request(
             "POST",
@@ -161,14 +171,14 @@ async def login(
         )
     except HTTPException as exc:
         if exc.status_code == status.HTTP_401_UNAUTHORIZED:
-            # Await direto: BackgroundTasks se perde quando a rota levanta exceção
-            await log_client.registrar(
-                "login_falhou",
-                request,
-                detalhes=f"email:{form_data.username[:150]}",
-            )
+            limites.LOGIN_FALHAS_POR_IP.registrar(ip)
+            limites.LOGIN_FALHAS_POR_EMAIL.registrar(email)
+            # Await direto: BackgroundTasks se perde quando a rota levanta exceção.
+            # Sem o e-mail digitado: a auditoria guarda só ids (ADR 019)
+            await log_client.registrar("login_falhou", request)
         raise
 
+    limites.LOGIN_FALHAS_POR_EMAIL.esquecer(email)
     background.add_task(
         log_client.registrar,
         "login",
@@ -260,9 +270,10 @@ async def trocar_consentimento(payload: ConsentimentoIn, request: Request):
 @router.post(
     "/forgot-password",
     response_model=ForgotPasswordResponse,
-    responses={**AUTH_SERVICE_INDISPONIVEL},
+    responses={**MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def forgot_password(payload: ForgotPasswordRequest):
+async def forgot_password(payload: ForgotPasswordRequest, request: Request):
+    limites.ESQUECI_A_SENHA_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     return await forward_request("POST", "/forgot-password", json_data=payload.model_dump())
 
 
@@ -278,9 +289,10 @@ async def validate_reset_token(token: str):
 @router.post(
     "/reset-password",
     response_model=ResetPasswordResponse,
-    responses={**RESET_TOKEN_INVALIDO, **AUTH_SERVICE_INDISPONIVEL},
+    responses={**RESET_TOKEN_INVALIDO, **MUITAS_TENTATIVAS, **AUTH_SERVICE_INDISPONIVEL},
 )
-async def reset_password(payload: ResetPasswordRequest):
+async def reset_password(payload: ResetPasswordRequest, request: Request):
+    limites.REDEFINIR_SENHA_POR_IP.conferir_e_registrar(limites.ip_do_cliente(request))
     return await forward_request("POST", "/reset-password", json_data=payload.model_dump())
 
 
@@ -291,6 +303,45 @@ async def reset_password(payload: ResetPasswordRequest):
 )
 async def list_users(request: Request, _admin: dict = Depends(exigir_admin)):
     return await forward_request("GET", "/users", headers={"authorization": request.headers.get("authorization")})
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        403: {"description": "Senha incorreta"},
+        409: {"description": "A pessoa é a única dona ativa de alguma empresa; a mensagem diz quais"},
+        **AUTH_SERVICE_INDISPONIVEL,
+    },
+)
+async def excluir_minha_conta(
+    payload: ExclusaoDaContaIn,
+    request: Request,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    usuario: dict = Depends(current_user),
+) -> Response:
+    """Exclui a própria conta, confirmando a senha (LGPD, ADR 019). O auth-service confere e
+    apaga primeiro: se recusar (senha errada, única dona de uma empresa), nada sai daqui. Depois
+    saem o perfil e a foto, e o cookie da sessão é apagado."""
+    await forward_request(
+        "DELETE",
+        "/me",
+        json_data=payload.model_dump(),
+        headers={"authorization": request.headers.get("authorization")},
+    )
+    perfil = db.get(Perfil, usuario["id"])
+    foto_key = perfil.foto_key if perfil else None
+    if perfil:
+        db.delete(perfil)
+        db.commit()
+    if foto_key:
+        background.add_task(_apagar_foto_best_effort, foto_key)
+    background.add_task(log_client.registrar, "conta_excluida", request, usuario_id=usuario["id"])
+    resposta = Response(status_code=status.HTTP_204_NO_CONTENT, background=background)
+    apagar_refresh(resposta)
+    return resposta
 
 
 def _apagar_foto_best_effort(chave: str) -> None:

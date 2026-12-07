@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService, Vinculo } from '../../../core/auth.service';
+import { ExcluirContaComponent } from '../../privacidade/excluir-conta.component';
 import { AvisosService } from '../../../core/avisos.service';
 import { ErroDaApi, mensagemDe } from '../../../core/http/erro-da-api';
 import { iniciais, PAPEL } from '../../../shared/formatos';
@@ -13,7 +14,7 @@ const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
 @Component({
   selector: 'app-perfil',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, ExcluirContaComponent],
   template: `
     <div class="pagina pagina-estreita">
       <h1>Minha conta</h1>
@@ -97,6 +98,10 @@ const TIPOS_ACEITOS = ['image/jpeg', 'image/png', 'image/webp'];
           }
           <a routerLink="/empresas/nova" class="link-acao">Criar outra empresa</a>
         </section>
+      }
+
+      @if (!auth.isAdmin()) {
+        <app-excluir-conta />
       }
 
       <section class="cartao cartao-g sair">

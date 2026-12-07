@@ -102,7 +102,14 @@ def aceitar(payload: AceiteIn, db: Session = Depends(get_db)):
         if not payload.nome or not payload.senha:
             db.rollback()
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Informe nome e senha para criar sua conta")
+        if not payload.aceita_termos:
+            db.rollback()
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Para criar a conta, aceite os termos de uso e a política de privacidade.",
+            )
         usuario = Usuario(nome=payload.nome.strip(), email=convite.email, senha_hash=hash_password(payload.senha))
+        usuario.aceitar_termos(settings.TERMOS_VERSAO)
         db.add(usuario)
         db.flush()
 

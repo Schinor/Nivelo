@@ -3,6 +3,11 @@
     "schemas": {
       "AceiteIn": {
         "properties": {
+          "aceita_termos": {
+            "default": false,
+            "title": "Aceita Termos",
+            "type": "boolean"
+          },
           "nome": {
             "anyOf": [
               {
@@ -230,6 +235,11 @@
           "aceita_marketing": {
             "default": false,
             "title": "Aceita Marketing",
+            "type": "boolean"
+          },
+          "aceita_termos": {
+            "default": false,
+            "title": "Aceita Termos",
             "type": "boolean"
           },
           "documento": {
@@ -1409,6 +1419,107 @@
         "title": "EventoNoPainelOut",
         "type": "object"
       },
+      "ExclusaoDaContaIn": {
+        "description": "A senha atual confirma que é a própria pessoa (ADR 019).",
+        "properties": {
+          "senha": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Senha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "senha"
+        ],
+        "title": "ExclusaoDaContaIn",
+        "type": "object"
+      },
+      "ExclusaoIn": {
+        "properties": {
+          "nome_da_empresa": {
+            "description": "O nome da empresa, para confirmar",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Nome Da Empresa",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nome_da_empresa"
+        ],
+        "title": "ExclusaoIn",
+        "type": "object"
+      },
+      "ExclusaoOut": {
+        "properties": {
+          "agendada_para": {
+            "format": "date-time",
+            "title": "Agendada Para",
+            "type": "string"
+          },
+          "pedida_em": {
+            "format": "date-time",
+            "title": "Pedida Em",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pedida_em",
+          "agendada_para"
+        ],
+        "title": "ExclusaoOut",
+        "type": "object"
+      },
+      "ExportacaoOut": {
+        "properties": {
+          "expira_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "pedida_em": {
+            "format": "date-time",
+            "title": "Pedida Em",
+            "type": "string"
+          },
+          "status": {
+            "description": "pendente, pronta, expirada ou falhou",
+            "title": "Status",
+            "type": "string"
+          },
+          "tamanho_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tamanho Bytes"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "pedida_em"
+        ],
+        "title": "ExportacaoOut",
+        "type": "object"
+      },
       "ForgotPasswordRequest": {
         "properties": {
           "email": {
@@ -1542,6 +1653,24 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "LinkDaExportacaoOut": {
+        "properties": {
+          "expira_em_segundos": {
+            "title": "Expira Em Segundos",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "expira_em_segundos"
+        ],
+        "title": "LinkDaExportacaoOut",
+        "type": "object"
+      },
       "LogoOut": {
         "properties": {
           "expira_em_segundos": {
@@ -1661,6 +1790,11 @@
           "assinaturas_ativas": {
             "title": "Assinaturas Ativas",
             "type": "integer"
+          },
+          "cobranca_real": {
+            "default": false,
+            "title": "Cobranca Real",
+            "type": "boolean"
           },
           "empresas_total": {
             "title": "Empresas Total",
@@ -3077,6 +3211,9 @@
             },
             "description": "Validation Error"
           },
+          "429": {
+            "description": "Muitas tentativas em pouco tempo; o cabeçalho Retry-After diz quantos segundos esperar"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -3356,6 +3493,9 @@
             },
             "description": "Validation Error"
           },
+          "429": {
+            "description": "Muitas tentativas em pouco tempo; o cabeçalho Retry-After diz quantos segundos esperar"
+          },
           "503": {
             "content": {
               "application/json": {
@@ -3375,7 +3515,7 @@
     },
     "/api/auth/login": {
       "post": {
-        "description": "Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018).",
+        "description": "Devolve o access token (15 min) no corpo e põe o refresh no cookie HttpOnly (ADR 018).\n\nAcima do limite de falhas (por IP ou por e-mail), 429 antes de consultar a senha.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -3417,6 +3557,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Muitas tentativas em pouco tempo; o cabeçalho Retry-After diz quantos segundos esperar"
           },
           "503": {
             "content": {
@@ -3498,6 +3641,92 @@
       }
     },
     "/api/auth/me": {
+      "delete": {
+        "description": "Exclui a própria conta, confirmando a senha (LGPD, ADR 019). O auth-service confere e\napaga primeiro: se recusar (senha errada, única dona de uma empresa), nada sai daqui. Depois\nsaem o perfil e a foto, e o cookie da sessão é apagado.",
+        "operationId": "excluir_minha_conta",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExclusaoDaContaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "sem_token": {
+                    "value": {
+                      "detail": "Token não enviado"
+                    }
+                  },
+                  "token_invalido": {
+                    "value": {
+                      "detail": "Token inválido ou expirado"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Não autenticado (token ausente ou inválido)"
+          },
+          "403": {
+            "description": "Senha incorreta"
+          },
+          "409": {
+            "description": "A pessoa é a única dona ativa de alguma empresa; a mensagem diz quais"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Serviço de autenticação inacessível: ..."
+                }
+              }
+            },
+            "description": "auth-service inacessível"
+          }
+        },
+        "summary": "Excluir Minha Conta",
+        "tags": [
+          "auth"
+        ]
+      },
       "get": {
         "operationId": "me",
         "responses": {
@@ -3708,6 +3937,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Muitas tentativas em pouco tempo; o cabeçalho Retry-After diz quantos segundos esperar"
           },
           "503": {
             "content": {
@@ -4142,6 +4374,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Muitas tentativas em pouco tempo; o cabeçalho Retry-After diz quantos segundos esperar"
           }
         },
         "summary": "Aceitar",
@@ -4875,6 +5110,363 @@
         "summary": "Revisoes Do Diario",
         "tags": [
           "diarios"
+        ]
+      }
+    },
+    "/api/empresa/exclusao": {
+      "delete": {
+        "description": "Desiste da exclusão agendada; a assinatura volta a renovar.",
+        "operationId": "desistir_da_exclusao",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "404": {
+            "description": "Sem exclusão agendada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Desistir Da Exclusao",
+        "tags": [
+          "privacidade"
+        ]
+      },
+      "get": {
+        "operationId": "ver_exclusao",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusaoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "404": {
+            "description": "Sem exclusão agendada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ver Exclusao",
+        "tags": [
+          "privacidade"
+        ]
+      },
+      "post": {
+        "description": "Agenda a exclusão da empresa para daqui a 30 dias. Até lá ela funciona, a assinatura para\nde renovar e qualquer dono pode desistir. Os donos recebem um e-mail.",
+        "operationId": "agendar_exclusao_da_empresa",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExclusaoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExclusaoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "409": {
+            "description": "A exclusão já está agendada"
+          },
+          "422": {
+            "description": "O nome digitado não é o da empresa"
+          },
+          "503": {
+            "description": "O auth-service ou o meio de pagamento não respondeu"
+          }
+        },
+        "summary": "Agendar Exclusao Da Empresa",
+        "tags": [
+          "privacidade"
+        ]
+      }
+    },
+    "/api/empresa/exportacoes": {
+      "get": {
+        "description": "As últimas exportações pedidas, da mais recente para a mais antiga.",
+        "operationId": "listar_exportacoes",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExportacaoOut"
+                  },
+                  "title": "Response Listar Exportacoes",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Exportacoes",
+        "tags": [
+          "privacidade"
+        ]
+      },
+      "post": {
+        "description": "Pede o ZIP com todos os dados da empresa. Ele é gerado em segundo plano; quem pediu recebe\num e-mail quando ficar pronto, e o arquivo fica disponível por 24 horas.",
+        "operationId": "pedir_exportacao_dos_dados",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "409": {
+            "description": "Já existe uma exportação sendo preparada"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pedir Exportacao Dos Dados",
+        "tags": [
+          "privacidade"
+        ]
+      }
+    },
+    "/api/empresa/exportacoes/{exportacao_id}/arquivo": {
+      "get": {
+        "description": "Uma URL assinada de 10 minutos para o ZIP. O e-mail nunca leva este link.",
+        "operationId": "baixar_exportacao",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exportacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Exportacao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkDaExportacaoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Sem token ou token inválido"
+          },
+          "403": {
+            "description": "Token sem empresa ativa, ou papel diferente de dono"
+          },
+          "404": {
+            "description": "Não existe, é de outra empresa, não ficou pronta ou expirou"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Baixar Exportacao",
+        "tags": [
+          "privacidade"
         ]
       }
     },

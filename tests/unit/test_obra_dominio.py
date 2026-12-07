@@ -47,7 +47,7 @@ def test_obra_nasce_ativa_com_versao_1_e_evento_obra_criada(d):
     assert [e.tipo for e in eventos] == ["obra.criada"]
     assert eventos[0].ator_id.valor == 1 and eventos[0].empresa_id.valor == EMPRESA
     assert eventos[0].recurso == "obra" and eventos[0].recurso_id == str(obra.id)
-    assert eventos[0].dados() == {"nome": "Casa do Jorge"}
+    assert eventos[0].dados() == {}  # sem o nome da obra (ADR 019)
     assert obra.puxar_eventos() == []  # puxar esvazia
 
 

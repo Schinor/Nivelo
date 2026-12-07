@@ -105,7 +105,13 @@ def _assinaturas(ctx):
     return linhas
 
 
-CADASTRO = {"nome": "Ana", "email": "a@exemplo.com", "senha": "senha123", "empresa_nome": "Ana Reformas"}
+CADASTRO = {
+    "nome": "Ana",
+    "email": "a@exemplo.com",
+    "senha": "senha123",
+    "empresa_nome": "Ana Reformas",
+    "aceita_termos": True,
+}
 EMPRESA_NOVA = "0190f3a0-0000-7000-8000-0000000000aa"
 
 

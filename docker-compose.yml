@@ -77,6 +77,7 @@ services:
       - STORAGE_EXPIRACAO_MAX_SEGUNDOS=${STORAGE_EXPIRACAO_MAX_SEGUNDOS:-3600}
       - PERFIL_FOTO_MAX_BYTES=${PERFIL_FOTO_MAX_BYTES:-2097152}
       # Stripe (modo de teste até a Fase 19). Sem as chaves, checkout e webhook respondem 503.
+      - STRIPE_MODO_LIVE=${STRIPE_MODO_LIVE:-false}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       - STRIPE_PRICE_PRO=${STRIPE_PRICE_PRO:-}

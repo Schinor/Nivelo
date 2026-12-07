@@ -53,7 +53,7 @@ def test_comando_grava_o_evento_na_outbox_no_formato_unico(api):
     assert p["event_id"] == str(linha.id)
     assert (p["tipo"], p["empresa_id"], p["ator_id"], p["ator_papel"]) == ("obra.criada", EMPRESA_A, 1, "dono")
     assert (p["recurso"], p["recurso_id"], p["request_id"]) == ("obra", resp.json()["id"], "req-obra-1")
-    assert p["ocorrido_em"].endswith("Z") and p["dados"] == {"nome": "Casa do Jorge"}
+    assert p["ocorrido_em"].endswith("Z") and p["dados"] == {}
 
 
 def test_comando_recusado_nao_deixa_evento(api):

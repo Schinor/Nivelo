@@ -9,6 +9,7 @@ import { PlanoNoPainelOut } from '../models/plano-no-painel-out';
  */
 export interface MetricasOut {
   assinaturas_ativas: number;
+  cobranca_real?: boolean;
   empresas_total: number;
   eventos: (Array<EventoNoPainelOut> | null);
   inadimplentes: number;

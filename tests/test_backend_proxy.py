@@ -289,7 +289,7 @@ def test_login_e_login_falhou_geram_eventos(monkeypatch):
     assert client.post("/api/auth/login", data={"username": "b@b.com", "password": "x"}).status_code == 401
     assert eventos[-1]["acao"] == "login_falhou"
     assert eventos[-1]["usuario_id"] is None
-    assert eventos[-1]["detalhes"] == "email:b@b.com"
+    assert eventos[-1]["detalhes"] is None  # sem o e-mail digitado (ADR 019)
 
 
 def test_logout_exige_jwt_e_registra_evento(monkeypatch):

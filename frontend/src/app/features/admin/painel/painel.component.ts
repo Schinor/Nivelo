@@ -16,7 +16,7 @@ import { PainelService } from './painel.service';
         <div>
           <span class="sobretitulo">Admin da plataforma</span>
           <h1>Painel</h1>
-          <p class="sub">Cobrança em modo de teste do Stripe. O admin não lê dados de obras.</p>
+          <p class="sub">{{ dados()?.cobranca_real ? 'Cobrança real pelo Stripe.' : 'Cobrança em modo de teste do Stripe.' }} O admin não lê dados de obras.</p>
         </div>
         <button type="button" class="btn btn-contorno btn-pequeno" [disabled]="carregando()" (click)="carregar()">Atualizar</button>
       </header>
@@ -31,7 +31,7 @@ import { PainelService } from './painel.service';
 
         <section class="indicadores" aria-label="Indicadores da plataforma">
           <div class="cartao indicador">
-            <span class="rotulo-mini">MRR de teste</span>
+            <span class="rotulo-mini">{{ d.cobranca_real ? 'MRR' : 'MRR de teste' }}</span>
             <strong class="valor">{{ d.mrr_formatado }}</strong>
             <span class="ajuda">Soma das assinaturas pagas ativas</span>
           </div>

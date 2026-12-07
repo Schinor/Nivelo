@@ -33,6 +33,11 @@ from app.obras.api.logo import router as logo_router
 from app.obras.api.relatorio import router as relatorio_router
 from app.obras.api.rotas import router as obras_router
 from app.obras.infrastructure.uso_do_plano import UsoDoPlanoSQL
+from app.privacidade.api.dependencias import gateway_ou_nada
+from app.privacidade.api.rotas import router as privacidade_router
+from app.privacidade.infrastructure.auth_service import AuthServiceDaPrivacidade, NomesDaEmpresa
+from app.privacidade.infrastructure.bucket import BucketDaPrivacidade
+from app.privacidade.infrastructure.tarefa import TarefaDaPrivacidade, rodar_tarefa
 from app.routes.auth import router as auth_router
 from app.routes.logs import router as logs_router
 from app.routes.observability_proxy import router as observability_router
@@ -58,17 +63,32 @@ logging.getLogger("nivelo.api").setLevel(logging.INFO)
 
 @asynccontextmanager
 async def ciclo_de_vida(_app: FastAPI) -> AsyncIterator[None]:
-    """Relay da outbox (ADR 003 e 012): uma task asyncio no próprio processo da API, sem
-    container novo. A cada 1 s publica no log-service os eventos gravados pelos comandos."""
+    """Duas tasks asyncio no próprio processo da API, sem container novo:
+
+    - relay da outbox (ADR 003 e 012): a cada 1 s publica no log-service os eventos gravados;
+    - tarefa da LGPD (ADR 019): a cada minuto gera as exportações, apaga as vencidas e executa
+      as exclusões de empresa que chegaram à data.
+    """
     parar = asyncio.Event()
     # A outbox não tem tenant e só a role nivelo_api_sistema lê a tabela (ADR 016)
     relay = RelayDaOutbox(SessaoDoSistema, PublicadorNoLogService())
-    tarefa = asyncio.create_task(rodar_relay(relay, parar), name="relay-da-outbox")
+    privacidade = TarefaDaPrivacidade(
+        SessaoDoSistema,
+        SessionLocal,
+        BucketDaPrivacidade(),
+        AuthServiceDaPrivacidade(),
+        NomesDaEmpresa(),
+        gateway_ou_nada,
+    )
+    tarefas = [
+        asyncio.create_task(rodar_relay(relay, parar), name="relay-da-outbox"),
+        asyncio.create_task(rodar_tarefa(privacidade, parar), name="tarefa-da-lgpd"),
+    ]
     try:
         yield
     finally:
         parar.set()
-        await tarefa
+        await asyncio.gather(*tarefas)
 
 
 def _operation_id(rota: APIRoute) -> str:
@@ -112,6 +132,7 @@ app.include_router(diarios_router)
 app.include_router(convites_router)
 app.include_router(relatorio_router)
 app.include_router(logo_router)
+app.include_router(privacidade_router)
 app.include_router(logs_router)
 app.include_router(admin_router)
 app.include_router(perfis_router)

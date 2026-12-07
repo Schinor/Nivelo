@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.admin.api.schemas import MetricasOut
 from app.admin.application.metricas import LeituraDeContas, LeituraDeEventos, consultar_metricas
 from app.admin.infrastructure.leituras import AssinaturasSQL, ContasViaAuthService, EventosViaLogService
+from app.core.config import settings
 from app.core.database import get_db
 from app.shared.api.autenticacao import Identidade, requer_admin
 
@@ -34,4 +35,6 @@ def consultar_painel(
     eventos: LeituraDeEventos = Depends(eventos_da_plataforma),
 ) -> MetricasOut:
     """Empresas e usuários por plano, assinaturas ativas, MRR de teste, inadimplentes e últimos eventos."""
-    return MetricasOut.model_validate(consultar_metricas(AssinaturasSQL(db), contas, eventos))
+    metricas = MetricasOut.model_validate(consultar_metricas(AssinaturasSQL(db), contas, eventos))
+    metricas.cobranca_real = settings.STRIPE_MODO_LIVE
+    return metricas

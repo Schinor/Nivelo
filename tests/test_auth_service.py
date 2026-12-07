@@ -113,6 +113,7 @@ def test_cadastro_e_login_usuario():
             "nome": "Allan Schinor",
             "email": "allan@exemplo.com",
             "senha": "senhaSegura123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -133,6 +134,7 @@ def test_cadastro_e_login_usuario():
             "nome": "Allan 2",
             "email": "allan@exemplo.com",
             "senha": "senhaSegura123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -165,7 +167,14 @@ def test_cadastro_publico_ignora_papel_do_corpo_e_cria_dono(extras):
     email = f"cadastro-{abs(hash(str(extras)))}@exemplo.com"
     response = client.post(
         "/cadastro",
-        json={"nome": "Quem Tenta", "email": email, "senha": "password123", "empresa_nome": "Empresa Teste", **extras},
+        json={
+            "nome": "Quem Tenta",
+            "email": email,
+            "senha": "password123",
+            "aceita_termos": True,
+            "empresa_nome": "Empresa Teste",
+            **extras,
+        },
     )
 
     assert response.status_code == 201
@@ -182,6 +191,7 @@ def test_permissao_exclusiva_admin():
             "nome": "Comum",
             "email": "comum@exemplo.com",
             "senha": "password123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -218,6 +228,7 @@ def test_fluxo_completo_esqueci_senha_e_redefinicao(emails_enviados):
             "nome": "Usuario Teste",
             "email": "recuperar@exemplo.com",
             "senha": "senhaAntiga123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -273,6 +284,7 @@ def test_negativo_reuso_de_token(emails_enviados):
             "nome": "Reuso Teste",
             "email": "reuso@exemplo.com",
             "senha": "senhaOriginal123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -290,7 +302,13 @@ def test_negativo_reuso_de_token(emails_enviados):
 def test_reset_token_guardado_so_como_hash_sha256(emails_enviados):
     client.post(
         "/cadastro",
-        json={"nome": "Hash", "email": "hash@exemplo.com", "senha": "senhaOriginal123", "empresa_nome": "Empresa"},
+        json={
+            "nome": "Hash",
+            "email": "hash@exemplo.com",
+            "senha": "senhaOriginal123",
+            "aceita_termos": True,
+            "empresa_nome": "Empresa",
+        },
     )
     client.post("/forgot-password", json={"email": "hash@exemplo.com"})
     token = emails_enviados[0]["token"]
@@ -319,6 +337,7 @@ def test_negativo_token_expirado():
             "nome": "Expirado Teste",
             "email": "expirado@exemplo.com",
             "senha": "senhaOriginal123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -363,6 +382,7 @@ def test_forgot_password_falha_de_envio_mantem_resposta_neutra(monkeypatch):
             "nome": "Falha Smtp",
             "email": "falha@exemplo.com",
             "senha": "senhaOriginal123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -390,6 +410,7 @@ def test_forgot_password_limita_solicitacoes_por_usuario(emails_enviados):
             "nome": "Spam Teste",
             "email": "spam@exemplo.com",
             "senha": "senhaOriginal123",
+            "aceita_termos": True,
             "empresa_nome": "Empresa Teste",
         },
     )
@@ -672,7 +693,14 @@ def _claims(token: str) -> dict:
 
 
 def _cadastrar(email, empresa="Rocha Reformas", **extras):
-    corpo = {"nome": "Pessoa Teste", "email": email, "senha": "senha123", "empresa_nome": empresa, **extras}
+    corpo = {
+        "nome": "Pessoa Teste",
+        "email": email,
+        "senha": "senha123",
+        "empresa_nome": empresa,
+        "aceita_termos": True,
+        **extras,
+    }
     return client.post("/cadastro", json=corpo)
 
 
@@ -933,7 +961,8 @@ def test_so_o_dono_convida(convites_enviados):
     cad, dono = _dono()
     client.post("/convites", json={"email": "enc@exemplo.com", "papel": "encarregado"}, headers=dono)
     aceite = client.post(
-        "/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123"}
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123", "aceita_termos": True},
     )
     assert aceite.status_code == 200
     encarregado = _auth(_logar("enc@exemplo.com").json()["access_token"])
@@ -959,7 +988,8 @@ def test_aceite_cria_usuario_e_vinculo_e_devolve_a_obra(convites_enviados):
     cad, dono = _dono()
     client.post("/convites", json={"email": "cli@exemplo.com", "papel": "cliente", "obra_id": OBRA}, headers=dono)
     resp = client.post(
-        "/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Jorge", "senha": "senha123"}
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Jorge", "senha": "senha123", "aceita_termos": True},
     )
 
     assert resp.status_code == 200
@@ -992,9 +1022,14 @@ def test_convite_usado_duas_vezes_e_recusado(convites_enviados):
     client.post("/convites", json={"email": "duas@exemplo.com", "papel": "cliente"}, headers=dono)
     token = convites_enviados[-1]["token"]
     assert (
-        client.post("/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123"}).status_code == 200
+        client.post(
+            "/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123", "aceita_termos": True}
+        ).status_code
+        == 200
     )
-    segunda = client.post("/convites/aceitar", json={"token": token, "nome": "Bia", "senha": "senha123"})
+    segunda = client.post(
+        "/convites/aceitar", json={"token": token, "nome": "Bia", "senha": "senha123", "aceita_termos": True}
+    )
     assert segunda.status_code == 400
 
 
@@ -1009,7 +1044,8 @@ def test_convite_expirado_e_recusado(convites_enviados):
     db.close()
 
     resp = client.post(
-        "/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Ana", "senha": "senha123"}
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Ana", "senha": "senha123", "aceita_termos": True},
     )
     assert resp.status_code == 400
     assert _logar("tarde@exemplo.com").status_code == 401  # nada foi criado
@@ -1025,14 +1061,20 @@ def test_conta_nova_precisa_de_nome_e_senha_e_o_convite_continua_valido(convites
     token = convites_enviados[-1]["token"]
     assert client.post("/convites/aceitar", json={"token": token}).status_code == 422
     assert (
-        client.post("/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123"}).status_code == 200
+        client.post(
+            "/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123", "aceita_termos": True}
+        ).status_code
+        == 200
     )
 
 
 def test_quem_ja_faz_parte_nao_e_convidado_de_novo(convites_enviados):
     _, dono = _dono()
     client.post("/convites", json={"email": "membro@exemplo.com", "papel": "cliente"}, headers=dono)
-    client.post("/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Ana", "senha": "senha123"})
+    client.post(
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Ana", "senha": "senha123", "aceita_termos": True},
+    )
     resp = client.post("/convites", json={"email": "membro@exemplo.com", "papel": "encarregado"}, headers=dono)
     assert resp.status_code == 409
 
@@ -1043,7 +1085,10 @@ def test_quem_ja_faz_parte_nao_e_convidado_de_novo(convites_enviados):
 def test_dono_lista_a_equipe_da_empresa_ativa_e_mais_ninguem_ve(convites_enviados):
     cad, dono = _dono("dono-eq@exemplo.com", "Rocha Reformas")
     client.post("/convites", json={"email": "enc-eq@exemplo.com", "papel": "encarregado"}, headers=dono)
-    client.post("/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123"})
+    client.post(
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123", "aceita_termos": True},
+    )
     _dono("dono-outra@exemplo.com", "Outra Empresa")  # equipe de outra empresa não aparece
 
     resp = client.get("/equipe", headers=dono)
@@ -1082,7 +1127,10 @@ def test_equipe_confere_o_vinculo_no_banco_e_nao_mostra_vinculo_desativado(convi
 
     _, dono = _dono("dono-desl@exemplo.com", "Rocha Reformas")
     client.post("/convites", json={"email": "saiu@exemplo.com", "papel": "encarregado"}, headers=dono)
-    client.post("/convites/aceitar", json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123"})
+    client.post(
+        "/convites/aceitar",
+        json={"token": convites_enviados[-1]["token"], "nome": "Zé", "senha": "senha123", "aceita_termos": True},
+    )
 
     db = TestingSessionLocal()
     saiu = db.query(Usuario).filter_by(email="saiu@exemplo.com").one()
@@ -1174,7 +1222,9 @@ def test_convite_chega_ao_mailpit_com_link_valido(mailpit):
     msg = mailpit("ze-mailpit@exemplo.com")
     assert msg["Subject"] == "Convite de Rocha Reformas no Nivelo"
     token = _token_do_link(msg["Text"], "/convite")
-    aceite = client.post("/convites/aceitar", json={"token": token, "nome": "Zé Encarregado", "senha": "senha123"})
+    aceite = client.post(
+        "/convites/aceitar", json={"token": token, "nome": "Zé Encarregado", "senha": "senha123", "aceita_termos": True}
+    )
     assert aceite.status_code == 200
     assert _logar("ze-mailpit@exemplo.com").status_code == 200
 
@@ -1468,3 +1518,215 @@ def test_vinculo_desativado_derruba_o_refresh_daquela_empresa():
     db.close()
 
     assert _refresh(corpo["refresh_token"]).status_code == 401
+
+
+# ── Aceite dos termos (Fase 19, ADR 019) ─────────────────────────────────────
+
+
+def test_cadastro_sem_aceitar_os_termos_e_recusado_e_nada_e_criado():
+    resp = _cadastrar("sem-termos@exemplo.com", aceita_termos=False)
+
+    assert resp.status_code == 422
+    assert "termos" in resp.json()["detail"]
+    assert _logar("sem-termos@exemplo.com").status_code == 401
+
+
+def test_cadastro_guarda_quando_e_qual_versao_dos_termos_foi_aceita():
+    from app.core.config import settings
+
+    _cadastrar("com-termos@exemplo.com")
+    me = client.get("/me", headers=_auth(_logar("com-termos@exemplo.com").json()["access_token"])).json()
+
+    assert me["termos_versao"] == settings.TERMOS_VERSAO and me["termos_aceitos_em"] is not None
+
+
+def test_conta_nova_por_convite_precisa_aceitar_os_termos_e_o_convite_continua_valido(convites_enviados):
+    from app.core.config import settings
+
+    _, dono = _dono("dono-termos@exemplo.com")
+    client.post("/convites", json={"email": "conv-termos@exemplo.com", "papel": "cliente"}, headers=dono)
+    token = convites_enviados[-1]["token"]
+
+    sem = client.post("/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123"})
+    assert sem.status_code == 422 and "termos" in sem.json()["detail"]
+
+    com = client.post(
+        "/convites/aceitar", json={"token": token, "nome": "Ana", "senha": "senha123", "aceita_termos": True}
+    )
+    assert com.status_code == 200
+    me = client.get("/me", headers=_auth(_logar("conv-termos@exemplo.com").json()["access_token"])).json()
+    assert me["termos_versao"] == settings.TERMOS_VERSAO
+
+
+def test_quem_ja_tem_conta_aceita_o_convite_sem_aceitar_os_termos_de_novo(convites_enviados):
+    _cadastrar("ja-tem-conta@exemplo.com", empresa="Outra")
+    _, dono = _dono("dono-termos-2@exemplo.com")
+    client.post("/convites", json={"email": "ja-tem-conta@exemplo.com", "papel": "cliente"}, headers=dono)
+
+    resp = client.post("/convites/aceitar", json={"token": convites_enviados[-1]["token"]})
+
+    assert resp.status_code == 200 and resp.json()["novo_usuario"] is False
+
+
+# ── LGPD: exclusão da conta e da empresa, avisos (Fase 19, ADR 019) ──────────
+
+
+def _excluir_conta(headers, senha="senha123"):
+    return client.request("DELETE", "/me", json={"senha": senha}, headers=headers)
+
+
+def _vinculo(usuario_id, empresa_id, papel, ativo=True):
+    from app.models.empresa import Vinculo
+
+    db = TestingSessionLocal()
+    db.add(Vinculo(usuario_id=usuario_id, empresa_id=uuid.UUID(empresa_id), papel=papel, ativo=ativo))
+    db.commit()
+    db.close()
+
+
+def test_excluir_conta_com_senha_errada_responde_403_e_nada_sai():
+    _, dono = _dono("conta-senha@exemplo.com")
+
+    assert _excluir_conta(dono, senha="errada").status_code == 403
+    assert _logar("conta-senha@exemplo.com").status_code == 200
+
+
+def test_unica_dona_nao_exclui_a_conta_e_a_mensagem_diz_a_empresa():
+    _, dono = _dono("unica@exemplo.com", empresa="Obras da Única")
+
+    resp = _excluir_conta(dono)
+
+    assert resp.status_code == 409 and "Obras da Única" in resp.json()["detail"]
+    assert _logar("unica@exemplo.com").status_code == 200
+
+
+def test_com_outro_dono_ativo_a_conta_sai_e_a_empresa_fica(interno):
+    cad, dono = _dono("sai@exemplo.com", empresa="Dois Donos")
+    empresa_id = cad["empresa"]["id"]
+    outro_id, _ = _criar_e_logar("fica@exemplo.com")
+    _vinculo(outro_id, empresa_id, "dono")
+
+    assert _excluir_conta(dono).status_code == 204
+
+    assert _logar("sai@exemplo.com").status_code == 401
+    nomes = client.get(f"/internal/empresas/{empresa_id}/nomes", headers=interno).json()
+    assert [p["nome"] for p in nomes["pessoas"]] == ["User Teste"]
+
+
+def test_outro_dono_inativo_nao_conta_para_liberar_a_conta():
+    cad, dono = _dono("inativo-dono@exemplo.com")
+    _vinculo(_criar_e_logar("ex-dono@exemplo.com")[0], cad["empresa"]["id"], "dono", ativo=False)
+
+    assert _excluir_conta(dono).status_code == 409
+
+
+def test_quem_so_e_encarregado_exclui_a_conta_e_os_convites_que_criou_saem_junto(convites_enviados):
+    from app.models.convite import Convite
+
+    cad, dono = _dono("dono-convidador@exemplo.com")
+    enc_id, enc = _criar_e_logar("enc-sai@exemplo.com", senha="senha123")
+    _vinculo(enc_id, cad["empresa"]["id"], "encarregado")
+    db = TestingSessionLocal()
+    db.add(
+        Convite(
+            empresa_id=uuid.UUID(cad["empresa"]["id"]),
+            email="x@exemplo.com",
+            papel="cliente",
+            token_hash="h" * 64,
+            criado_por=enc_id,
+            expira_em=datetime.now(UTC) + timedelta(days=1),
+        )
+    )
+    db.commit()
+    db.close()
+
+    assert _excluir_conta(enc).status_code == 204
+
+    db = TestingSessionLocal()
+    assert db.query(Convite).filter(Convite.criado_por == enc_id).count() == 0
+    db.close()
+    assert _logar("enc-sai@exemplo.com", senha="senha123").status_code == 401
+
+
+def test_excluir_conta_exige_login():
+    assert client.request("DELETE", "/me", json={"senha": "x"}).status_code == 401
+
+
+def test_excluir_empresa_pela_rota_interna_apaga_vinculos_e_convites_e_e_idempotente(interno, convites_enviados):
+    from app.models.convite import Convite
+    from app.models.empresa import Empresa, Vinculo
+
+    cad, dono = _dono("apagar-empresa@exemplo.com", empresa="Vai Sumir")
+    empresa_id = cad["empresa"]["id"]
+    client.post("/convites", json={"email": "convidado@exemplo.com", "papel": "cliente"}, headers=dono)
+
+    assert client.delete(f"/internal/empresas/{empresa_id}").status_code == 401
+    assert client.delete(f"/internal/empresas/{empresa_id}", headers=interno).status_code == 204
+    assert client.delete(f"/internal/empresas/{empresa_id}", headers=interno).status_code == 204
+
+    db = TestingSessionLocal()
+    alvo = uuid.UUID(empresa_id)
+    assert db.get(Empresa, alvo) is None
+    assert db.query(Vinculo).filter(Vinculo.empresa_id == alvo).count() == 0
+    assert db.query(Convite).filter(Convite.empresa_id == alvo).count() == 0
+    db.close()
+    # A conta continua; sem empresa, o login entra sem contexto
+    login = _logar("apagar-empresa@exemplo.com")
+    assert login.status_code == 200 and login.json()["contexto"] is None
+
+
+def test_aviso_de_exportacao_vai_so_para_quem_ainda_e_dono(monkeypatch, interno):
+    from app.routes import internos
+
+    enviados = []
+    monkeypatch.setattr(
+        internos,
+        "send_exportacao_pronta_email",
+        lambda email, nome, empresa, horas, **_: enviados.append(email) or True,
+    )
+    cad, _ = _dono("exporta@exemplo.com", empresa="Exporta Obras")
+    empresa_id = cad["empresa"]["id"]
+    enc_id, _ = _criar_e_logar("enc-exporta@exemplo.com")
+    _vinculo(enc_id, empresa_id, "encarregado")
+    url = "/internal/avisos/exportacao-pronta"
+
+    assert client.post(url, json={"usuario_id": 1, "empresa_id": empresa_id, "horas": 24}).status_code == 401
+    dono_id = cad["usuario"]["id"]
+    ok = client.post(url, json={"usuario_id": dono_id, "empresa_id": empresa_id, "horas": 24}, headers=interno)
+    nao = client.post(url, json={"usuario_id": enc_id, "empresa_id": empresa_id, "horas": 24}, headers=interno)
+
+    assert ok.json() == {"enviados": 1} and nao.json() == {"enviados": 0}
+    assert enviados == ["exporta@exemplo.com"]
+
+
+def test_aviso_de_exclusao_agendada_vai_para_os_donos_com_a_data(monkeypatch, interno):
+    from app.routes import internos
+
+    enviados = []
+    monkeypatch.setattr(
+        internos,
+        "send_exclusao_agendada_email",
+        lambda email, empresa, data, **_: enviados.append((email, data)) or True,
+    )
+    cad, _ = _dono("agenda@exemplo.com")
+    enc_id, _ = _criar_e_logar("enc-agenda@exemplo.com")
+    _vinculo(enc_id, cad["empresa"]["id"], "encarregado")
+
+    resp = client.post(
+        "/internal/avisos/exclusao-agendada",
+        json={"empresa_id": cad["empresa"]["id"], "agendada_para": "2027-01-03"},
+        headers=interno,
+    )
+
+    assert resp.json() == {"enviados": 1} and enviados == [("agenda@exemplo.com", "03/01/2027")]
+
+
+def test_templates_dos_avisos_da_lgpd_renderizam_sem_variavel_sobrando():
+    from app.core.email import renderizar
+
+    for template, valores in (
+        ("exportacao_pronta", {"nome": "Ana", "empresa": "X", "horas": 24, "link": "https://n/assinatura"}),
+        ("exclusao_agendada", {"empresa": "X", "data": "03/01/2027", "link": "https://n/assinatura"}),
+    ):
+        texto, pagina = renderizar(template, "Assunto", **valores)
+        assert "$" not in texto and "$" not in pagina and "https://n/assinatura" in texto

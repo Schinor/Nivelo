@@ -102,6 +102,7 @@ def dono(r: Roteiro, p: Playwright, args: argparse.Namespace) -> None:
     pag.fill("#nome", args.nome_dono)
     pag.fill("#email", args.email_dono)
     pag.fill("#senha", args.senha)
+    pag.check("input[name=termos]")
     r.foto(pag, "cadastro")
     pag.locator("form button[type=submit]").click()
     # Passo 2 de 2: o cadastro leva direto para a primeira obra
@@ -213,6 +214,7 @@ def cliente(r: Roteiro, p: Playwright, args: argparse.Namespace) -> None:
     pag.goto(f"{r.base}/convite?token={args.token}")
     pag.fill("#nome", args.nome_cliente)
     pag.fill("#senha", args.senha)
+    pag.check("input[name=termos]")
     r.foto(pag, "convite-aceite")
     pag.get_by_role("button", name="Aceitar convite").click()
     pag.wait_for_url("**/login")
@@ -331,6 +333,7 @@ def ate_o_pro(r: Roteiro, pag: Page, args: argparse.Namespace) -> None:
     pag.fill("#nome", args.nome_dono)
     pag.fill("#email", args.email_dono)
     pag.fill("#senha", args.senha)
+    pag.check("input[name=termos]")
     pag.locator("form button[type=submit]").click()
     pag.wait_for_url("**/obras/nova")
     nova_obra(pag, r.base, args.obra)

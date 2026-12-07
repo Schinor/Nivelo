@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # Mude quando o texto mudar: cada aceite guarda a versão que a pessoa viu.
     CONSENTIMENTO_VERSAO: str = "2026-11-28"
 
+    # Versão dos termos de uso e da política de privacidade (páginas /termos e /privacidade).
+    # Mude quando o texto mudar: cada aceite guarda a versão que a pessoa viu (ADR 019).
+    TERMOS_VERSAO: str = "2026-12-04"
+
     # Somente desenvolvimento: sem SMTP_HOST, registra o link no log em vez de falhar
     EMAIL_LOG_LINK_WITHOUT_SMTP: bool = False
 

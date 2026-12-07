@@ -30,6 +30,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/conta/reset-password/reset-password.component').then((m) => m.ResetPasswordComponent),
   },
+  { path: 'termos', loadComponent: () => import('./features/legal/termos.component').then((m) => m.TermosComponent) },
+  {
+    path: 'privacidade',
+    loadComponent: () => import('./features/legal/privacidade.component').then((m) => m.PrivacidadeComponent),
+  },
   { path: 'convite', loadComponent: () => import('./features/conta/convite.component').then((m) => m.ConviteComponent) },
   {
     path: '',
@@ -73,5 +78,9 @@ export const routes: Routes = [
     ],
   },
   { path: 'planos', redirectTo: '/', pathMatch: 'full' },
-  { path: '**', redirectTo: '' },
+  {
+    path: '**',
+    title: 'Página não encontrada — Nivelo',
+    loadComponent: () => import('./features/erro/nao-encontrada.component').then((m) => m.NaoEncontradaComponent),
+  },
 ];

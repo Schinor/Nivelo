@@ -96,7 +96,7 @@ class Obra:
             status=StatusObra.ATIVA,
             criado_por=ator,
         )
-        obra._registrar(ObraCriada(empresa_id=empresa_id, ator_id=ator, obra_id=obra.id, nome=obra.nome))
+        obra._registrar(ObraCriada(empresa_id=empresa_id, ator_id=ator, obra_id=obra.id))
         return obra
 
     # ── Comportamento ─────────────────────────────────────────────────────────

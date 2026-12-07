@@ -6,6 +6,7 @@ import { AvisosService } from '../../core/avisos.service';
 import { mensagemDe } from '../../core/http/erro-da-api';
 import { IconeComponent } from '../../shared/icone.component';
 import { AssinaturaService, PlanoPago } from './assinatura.service';
+import { DadosDaEmpresaComponent } from '../privacidade/dados-da-empresa.component';
 import { LogoDaEmpresaComponent } from './logo-da-empresa.component';
 import { PLANOS, PlanoDeVitrine, plano as planoDeVitrine } from './planos';
 
@@ -36,7 +37,7 @@ interface Uso {
 @Component({
   selector: 'app-assinatura',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [IconeComponent, LogoDaEmpresaComponent],
+  imports: [DadosDaEmpresaComponent, IconeComponent, LogoDaEmpresaComponent],
   template: `
     <div class="pagina">
       <header class="cabecalho">
@@ -132,6 +133,9 @@ interface Uso {
         }
         <p class="seguro"><app-icone nome="cadeado" />Pagamento seguro pelo Stripe. Cancele quando quiser: a empresa volta para o Free e nenhum diário é apagado.</p>
       </section>
+      @if (auth.ehDono()) {
+        <app-dados-da-empresa />
+      }
     </div>
   `,
   styles: `

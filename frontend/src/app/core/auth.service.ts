@@ -48,6 +48,8 @@ export interface Cadastro {
   documento: string | null;
   /** Opt-in de e-mails de marketing (LGPD): a caixa da tela nasce desmarcada. */
   aceita_marketing: boolean;
+  /** Aceite dos termos de uso e da política de privacidade: obrigatório (ADR 019) */
+  aceita_termos: boolean;
 }
 
 export interface ForgotPasswordResponse {
