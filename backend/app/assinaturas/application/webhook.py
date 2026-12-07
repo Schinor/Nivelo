@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from app.assinaturas.application.portas import GatewayDePagamentos, LivroDoWebhook
 from app.assinaturas.domain.assinatura import (
+    EVENTO_CHECKOUT_CONCLUIDO,
     EVENTOS_TRATADOS,
     AssinaturaNoPagamento,
     EventoDePagamento,
@@ -69,6 +70,12 @@ def _aplicar(
         return IGNORADO
 
     atual = livro.travar(empresa)
+    if aviso.tipo != EVENTO_CHECKOUT_CONCLUIDO and atual.stripe_customer_id is None:
+        # Toda empresa que foi ao checkout já tem o cliente gravado. Sem ele, a empresa foi
+        # excluída (ADR 019: o cliente sai do Stripe e avisa o cancelamento): não recriar nada.
+        logger.info("aviso %s (%s) de empresa sem cliente registrado: ignorado", aviso.id, aviso.tipo)
+        livro.commit()
+        return IGNORADO
     if atual.e_assinatura_antiga(externa):
         logger.info("aviso %s da assinatura antiga %s: ignorado", aviso.id, externa.subscription_id)
         livro.commit()

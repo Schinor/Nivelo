@@ -186,6 +186,17 @@ def test_subscription_deleted_volta_para_o_free(ctx):
     assert _eventos_de_assinatura(ctx) == ["assinatura.iniciada", "assinatura.cancelada"]
 
 
+def test_cancelamento_de_empresa_ja_excluida_nao_recria_a_assinatura(ctx):
+    """ADR 019: a exclusão apaga a linha e o cliente no Stripe, que avisa o cancelamento depois.
+    O metadata ainda traz o empresa_id, mas sem cliente registrado nada é recriado."""
+    _no_stripe(ctx, status="canceled")
+
+    resp = _enviar(ctx, _evento("customer.subscription.deleted", {"id": "sub_1", "customer": "cus_1"}))
+
+    assert resp.status_code == 200
+    assert _linha(ctx) is None and _eventos_de_assinatura(ctx) == []
+
+
 @pytest.mark.parametrize(
     "fatura",
     [

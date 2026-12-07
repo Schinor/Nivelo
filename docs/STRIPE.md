@@ -1,7 +1,10 @@
 # Configuração do Stripe
 
-Tudo em **modo de teste** (a API recusa chave de produção no boot). Chaves e segredos ficam só nas
-variáveis da stack no Portainer, nunca no repositório.
+O modo é uma escolha explícita: sem `STRIPE_MODO_LIVE=true`, a API só sobe com a chave de **teste**;
+com ele, só com a de **produção**. Qualquer mistura derruba o boot, de propósito. Os passos 1 a 6
+valem para os dois modos (no painel, cada modo tem os próprios produtos, preços, webhook e portal);
+a virada para o live, no lançamento, está no passo 7. Chaves e segredos ficam só no `.env` da
+produção, nunca no repositório.
 
 Quem muda o plano é só o webhook. Voltar do checkout não altera nada: a tela `/assinatura` aguarda a
 confirmação consultando a API.
@@ -47,7 +50,8 @@ Depois de criar, copie o **Signing secret** do destino.
 
 | Variável | Valor |
 |---|---|
-| `STRIPE_SECRET_KEY` | Developers → API keys → Secret key (a de teste) |
+| `STRIPE_MODO_LIVE` | vazio ou `false` no teste; `true` só depois do passo 7 |
+| `STRIPE_SECRET_KEY` | Developers → API keys → Secret key, do mesmo modo de `STRIPE_MODO_LIVE` |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret do passo 3 |
 | `STRIPE_PRICE_PRO` | ID do preço do Pro (`price_...`, nunca `prod_...`) |
 | `STRIPE_PRICE_CONSTRUTORA` | ID do preço da Construtora (`price_...`, nunca `prod_...`) |
@@ -119,3 +123,57 @@ o checkout passou a abrir.
 
 Depois de corrigir uma variável, faça **Pull and redeploy**: o container só recebe o valor novo ao
 ser recriado.
+
+## 7. Modo live (lançamento, Fase 19)
+
+Feito por você no painel do Stripe; o Code não tem acesso à conta. Anote cada ID novo: nada do modo
+de teste vale no live.
+
+1. **Ative a conta** (Settings → Business → Activate): dados da empresa ou do MEI, conta bancária
+   para os repasses e a descrição que aparece na fatura do cartão (ex.: `NIVELO`).
+2. Desligue o **Test mode** no canto do painel. Tudo daqui para baixo é no live.
+3. **Produtos e preços** como no passo 1 (mesmos valores e imagens). Copie os dois `price_` novos.
+4. **Portal do cliente** como no passo 2, com uma diferença: o cancelamento é **no fim do período**
+   (não imediato), o mesmo que a exclusão agendada da empresa usa. Salve as alterações do live.
+5. **Webhook** novo como no passo 3, com a URL do domínio de produção e os mesmos quatro eventos.
+   Copie o **Signing secret** desse destino.
+6. No `/opt/nivelo/.env` da VPS:
+
+   ```
+   STRIPE_MODO_LIVE=true
+   STRIPE_SECRET_KEY=<Secret key do live>
+   STRIPE_WEBHOOK_SECRET=<Signing secret do destino live>
+   STRIPE_PRICE_PRO=<price_ do Pro no live>
+   STRIPE_PRICE_CONSTRUTORA=<price_ da Construtora no live>
+   ```
+
+   e `docker compose up -d api` para recriar o container. Se o log mostrar `exige a chave de
+   produção` ou `só aceita a chave de teste`, a chave e o modo não combinam.
+7. **Assinatura real:** com uma conta nova no domínio de produção, assine o Pro com o seu cartão.
+   Confira: a tela passa para o Pro, o evento aparece com 200 em Developers → Webhooks, e o painel do
+   admin mostra "Cobrança real" e MRR de R$ 29,90.
+8. **Reembolso:** em Payments, abra o pagamento e use **Refund**. Depois cancele pelo **Gerenciar
+   assinatura**; no fim do período a empresa volta para o Free.
+9. Desative o destino de webhook do **modo de teste** que aponta para a produção (ele continua
+   útil só no ambiente de teste).
+
+As empresas que assinaram no modo de teste guardam um `stripe_customer_id` de teste, que não existe
+no live: o checkout delas responde 503 com `No such customer` (seção 6). Antes da virada, limpe os
+clientes de teste da produção:
+
+```sql
+UPDATE api.assinaturas SET stripe_customer_id = NULL, stripe_subscription_id = NULL,
+  stripe_price_id = NULL, plano = 'free', status = 'active', valor_mensal_centavos = 0,
+  periodo_fim = NULL, cancelar_no_fim = false
+WHERE stripe_customer_id IS NOT NULL;
+```
+
+(como `postgres`, que ignora a RLS; confira o número de linhas antes do `COMMIT`).
+
+### Exclusão da empresa e o Stripe (ADR 019)
+
+- Ao **agendar** a exclusão, a assinatura passa a `cancel_at_period_end`: não renova, mas a empresa
+  usa o período já pago. Ao **desistir**, volta a renovar.
+- No **dia da exclusão**, a tarefa da LGPD apaga o cliente no Stripe, o que cancela de vez o que
+  restar e tira de lá o nome e o e-mail. As faturas já emitidas continuam no Stripe (obrigação
+  fiscal). Um aviso `customer.subscription.deleted` que chegar depois não acha a empresa e é ignorado.

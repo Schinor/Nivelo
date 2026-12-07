@@ -39,3 +39,4 @@ class MetricasOut(BaseModel):
     mrr_formatado: str
     inadimplentes: int
     eventos: list[EventoNoPainelOut] | None
+    cobranca_real: bool = False  # Stripe em modo live (STRIPE_MODO_LIVE): o MRR é dinheiro de verdade

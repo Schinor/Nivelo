@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,8 +32,10 @@ class Settings(BaseSettings):
     STORAGE_MARGEM_USO_SEGUNDOS: int = 600
     STORAGE_EXPIRACAO_MAX_SEGUNDOS: int = 3600
     PERFIL_FOTO_MAX_BYTES: int = 2 * 1024 * 1024
-    # Plano Premium (Stripe, SEMPRE em modo de teste). Sem as chaves, checkout e webhook respondem 503
-    # e o resto da API segue funcionando (CI e deploys antigos não têm Stripe).
+    # Assinaturas no Stripe. Sem as chaves, checkout e webhook respondem 503 e o resto da API segue
+    # funcionando (CI e dev não têm Stripe). O modo é escolhido de propósito: STRIPE_MODO_LIVE=true
+    # aceita só a chave de produção; sem ele, só a de teste (Fase 19, docs/STRIPE.md).
+    STRIPE_MODO_LIVE: bool = False
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_PRICE_PRO: str = ""
@@ -43,16 +45,24 @@ class Settings(BaseSettings):
     # Token compartilhado com o auth-service para as rotas internas
     AUTH_INTERNAL_TOKEN: str = ""
 
-    @field_validator("STRIPE_SECRET_KEY")
-    @classmethod
-    def somente_modo_teste(cls, valor: str) -> str:
-        # Falha cedo: chave live cobraria cartões de verdade. O formato é <tipo>_<modo>_<resto>
-        # (secreta ou restrita); os prefixos não ficam escritos por extenso para a busca por
-        # segredos do repositório (Fase 11 do roteiro) não confundir a trava com uma chave.
-        tipo, _, resto = valor.partition("_")
-        if tipo in {"sk", "rk"} and resto.startswith("live_"):
-            raise ValueError("STRIPE_SECRET_KEY é de produção; esta aplicação só aceita a chave de teste do Stripe")
-        return valor
+    @model_validator(mode="after")
+    def chave_do_modo_escolhido(self) -> "Settings":
+        # Falha cedo nos dois sentidos: chave live sem querer cobraria cartões de verdade, e chave
+        # de teste na produção live deixaria todo checkout de mentira. O formato é
+        # <tipo>_<modo>_<resto> (secreta ou restrita); os prefixos não ficam escritos por extenso
+        # para a busca por segredos do repositório não confundir a trava com uma chave.
+        tipo, _, resto = self.STRIPE_SECRET_KEY.partition("_")
+        if tipo not in {"sk", "rk"}:
+            return self
+        live = resto.startswith("live_")
+        if live and not self.STRIPE_MODO_LIVE:
+            raise ValueError(
+                "STRIPE_SECRET_KEY é de produção; ligue STRIPE_MODO_LIVE=true para cobrar de verdade"
+                " (sem isso, esta aplicação só aceita a chave de teste do Stripe)"
+            )
+        if not live and self.STRIPE_MODO_LIVE:
+            raise ValueError("STRIPE_MODO_LIVE=true exige a chave de produção do Stripe, não a de teste")
+        return self
 
     @property
     def stripe_configurado(self) -> bool:

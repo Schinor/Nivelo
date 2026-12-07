@@ -1791,6 +1791,11 @@
             "title": "Assinaturas Ativas",
             "type": "integer"
           },
+          "cobranca_real": {
+            "default": false,
+            "title": "Cobranca Real",
+            "type": "boolean"
+          },
           "empresas_total": {
             "title": "Empresas Total",
             "type": "integer"

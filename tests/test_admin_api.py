@@ -174,3 +174,12 @@ def test_banco_fora_do_ar_nao_derruba_as_metricas():
         raise OperationalError("SELECT 1", {}, Exception("fora do ar"))
 
     assert list(ColetorDeAssinaturas(sem_banco).collect()) == []
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_painel_diz_se_a_cobranca_e_real(ctx, monkeypatch, live):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "STRIPE_MODO_LIVE", live)
+
+    assert ctx.client.get("/api/admin/metricas", headers=ADMIN).json()["cobranca_real"] is live
